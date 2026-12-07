@@ -1,5 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { products: [], orders: [], messages: [], lastOpen: 0, recognition: null, recorder: null, voiceStream: null, audioUrl: null, audioContext: null, meterFrame: null, voiceText: "", voiceSession: 0, recording: false, attachment: null };
+const state = { products: [], orders: [], messages: [], lastOpen: 0, recorder: null, voiceStream: null, audioUrl: null, audioContext: null, meterFrame: null, voiceText: "", voiceSession: 0, recording: false, attachment: null };
 const suggestions = ["Kain dia panas tak?", "Jahitan kemas ke?", "Warna okay tak?", "Where is my order?"];
 const palette = { navy: ["#143a72", "#315ca1"], sage: ["#6e1733", "#9c3b58"], sand: ["#a32135", "#d44752"] };
 
@@ -158,7 +158,24 @@ function renderMessages() {
           } catch (_) { toast("Could not save correction"); }
         });
       });
-      feedback.append(trigger); root.append(feedback);
+      feedback.append(trigger);
+      if (message.suggestions?.length) {
+        const prompt = document.createElement("div"); prompt.className = "suggestion-prompt";
+        prompt.textContent = "Is this what you meant instead?";
+        const options = document.createElement("div"); options.className = "quick-replies";
+        message.suggestions.forEach(option => {
+          const choice = document.createElement("button"); choice.type = "button";
+          choice.textContent = option.label;
+          choice.addEventListener("click", () => {
+            trigger.click();
+            const field = feedback.querySelector("textarea");
+            if (field) { field.value = "I meant " + option.label + "."; field.focus(); }
+          });
+          options.append(choice);
+        });
+        feedback.append(prompt, options);
+      }
+      root.append(feedback);
     }
   });
   root.scrollTop = root.scrollHeight;
@@ -174,6 +191,9 @@ function openChat(attachment = null) {
     appendMessage("assistant", "Hi Aina! 👋 Welcome to Rojak Wardrobe. What can I help you with today? Ask in English, BM or Rojak.", { quickReplies: true });
   }
   state.lastOpen = now; saveChat();
+  // Repaint restored local history whenever the chat opens; do not wait for
+  // the next message append to trigger the first render.
+  renderMessages();
   $("#chat-panel").classList.add("open"); $("#chat-panel").setAttribute("aria-hidden", "false");
   $("#floating-chat").hidden = true;
   if (attachment) {
@@ -200,7 +220,7 @@ async function sendMessage(preset = null) {
   try {
     const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: text, context: attached ? { kind: attached.kind, id: attached.id } : null }) });
     if (!response.ok) throw new Error("Chat service unavailable");
-    const data = await response.json(); appendMessage("assistant", data.reply, { evidence: data.evidence || [] });
+    const data = await response.json(); appendMessage("assistant", data.reply, { evidence: data.evidence || [], suggestions: data.suggestions || [], responseTimeMs: data.response_time_ms });
   } catch (_) { appendMessage("assistant", "Sorry, I couldn't connect to the shop assistant. Please try again."); }
   finally { send.disabled = false; input.focus(); }
 }
@@ -246,8 +266,6 @@ function stopVoice() {
   $("#voice-button").setAttribute("aria-pressed", "false");
   $("#voice-button").setAttribute("aria-label", "Speak a question");
   setVoiceStatus("Processing recording…");
-  const recognition = state.recognition; state.recognition = null;
-  if (recognition) { try { recognition.stop(); } catch (_) {} }
   if (state.recorder?.state === "recording") state.recorder.stop();
   state.voiceStream?.getTracks().forEach(track => track.stop());
   state.voiceStream = null;
@@ -259,7 +277,7 @@ function discardVoice() {
   if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
   state.audioUrl = null; state.voiceText = "";
   $("#voice-playback").pause(); $("#voice-playback").removeAttribute("src"); $("#voice-playback").hidden = true;
-  $("#voice-use-text").hidden = true; $("#voice-preview").hidden = true;
+  $("#voice-preview").hidden = true;
 }
 
 async function startVoice() {
@@ -283,35 +301,47 @@ async function startVoice() {
   const chunks = [];
   state.recorder = recorder;
   recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-  recorder.onstop = () => {
+  recorder.onstop = async () => {
     if (session !== state.voiceSession) return;
     if (!chunks.length) { setVoiceStatus("No audio was captured. Try again."); return; }
     if (state.audioUrl) URL.revokeObjectURL(state.audioUrl);
     const clip = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
     state.audioUrl = URL.createObjectURL(clip);
     const playback = $("#voice-playback"); playback.src = state.audioUrl; playback.hidden = false;
-    $("#voice-use-text").hidden = !state.voiceText;
-    setVoiceStatus(state.voiceText ? "Recording captured. Listen or use the transcript." : "Recording captured. Listen back; transcription was unavailable.");
+    setVoiceStatus("Sending recording to Whisper…");
+    $("#voice-transcript").textContent = "Transcribing your English, BM or mixed-language speech…";
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error("Could not read the recording"));
+        reader.readAsDataURL(clip);
+      });
+      const audio = String(dataUrl).split(",")[1] || "";
+      const response = await fetch("/api/transcribe", {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({audio})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Whisper transcription failed");
+      if (session !== state.voiceSession) return;
+      state.voiceText = result.text || "";
+      $("#voice-transcript").textContent = state.voiceText || "No speech detected.";
+      if (state.voiceText) {
+        // Put the transcript into the normal message field so the user can
+        // correct recognition mistakes before deliberately pressing Send.
+        $("#chat-input").value = state.voiceText;
+        $("#chat-input").focus();
+        setVoiceStatus("Transcript ready · edit if needed, then press Send");
+      } else {
+        setVoiceStatus("No speech detected · try recording again");
+      }
+    } catch (error) {
+      $("#voice-transcript").textContent = error.message;
+      setVoiceStatus("Transcription failed. You can still play the recording or try again.");
+    }
   };
   recorder.start();
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Recognition) { $("#voice-transcript").textContent = "Live transcription is unavailable in this browser, but your audio is being recorded."; return; }
-  const recognition = new Recognition(); state.recognition = recognition;
-  recognition.lang = "ms-MY"; recognition.interimResults = true; recognition.continuous = true;
-  recognition.onresult = event => {
-    let finalText = "", interimText = "";
-    for (const result of event.results) {
-      if (result.isFinal) finalText += result[0].transcript + " ";
-      else interimText += result[0].transcript;
-    }
-    state.voiceText = (finalText + interimText).trim();
-    $("#voice-transcript").textContent = (finalText + interimText).trim() || "Listening for speech…";
-    $("#voice-use-text").hidden = !state.voiceText;
-  };
-  recognition.onerror = event => { if (event.error !== "no-speech") $("#voice-transcript").textContent = "Transcription unavailable. Your audio can still be played back."; };
-  recognition.onend = () => { if (state.recording) stopVoice(); };
-  try { recognition.start(); }
-  catch (_) { state.recognition = null; $("#voice-transcript").textContent = "Transcription unavailable. Your audio is still being recorded."; }
 }
 
 async function init() {
@@ -322,6 +352,23 @@ async function init() {
   } catch (_) { toast("Could not load the shop. Please restart the Python server."); }
   try { const saved = JSON.parse(localStorage.getItem("rojak-chat-v1") || "null"); if (saved) { state.messages = saved.messages || []; state.lastOpen = saved.lastOpen || 0; } } catch (_) {}
   document.querySelectorAll("[data-page]").forEach(button => button.addEventListener("click", () => { closeChat(); showPage(button.dataset.page); }));
+  $("#guest-entry").addEventListener("click", () => {
+    document.body.classList.remove("role-gate");
+    $("#login-screen").setAttribute("aria-hidden", "true");
+  });
+  $("#admin-entry").addEventListener("click", () => {
+    const form = $("#admin-entry-form");
+    form.hidden = false;
+    $("#admin-entry-text").focus();
+  });
+  $("#admin-entry-form").addEventListener("submit", event => {
+    event.preventDefault();
+    if (!$("#admin-entry-text").value.trim()) {
+      $("#admin-entry-text").focus();
+      return;
+    }
+    window.location.href = "/admin";
+  });
   [["#header-support", null], ["#floating-chat", null], ["#band-support", null], ["#story-support", null]].forEach(([selector]) => $(selector).addEventListener("click", () => openChat()));
   $("#hero-shop").addEventListener("click", () => $("#collection").scrollIntoView({ behavior: "smooth" }));
   $("#chat-back").addEventListener("click", closeChat); $("#chat-close").addEventListener("click", closeChat);
@@ -329,11 +376,6 @@ async function init() {
   $("#chat-input").addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); sendMessage(); } });
   $("#voice-button").addEventListener("click", startVoice);
   $("#voice-discard").addEventListener("click", discardVoice);
-  $("#voice-use-text").addEventListener("click", () => {
-    if (!state.voiceText) return;
-    const input = $("#chat-input"); input.value = [input.value.trim(), state.voiceText].filter(Boolean).join(" ");
-    input.focus(); toast("Transcript added. Check it before sending.");
-  });
   document.addEventListener("keydown", event => { if (event.key === "Escape") closeChat(); });
 }
 
