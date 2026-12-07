@@ -8,12 +8,16 @@ from __future__ import annotations
 from collections import Counter
 import base64
 import binascii
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hmac
 import json
 import io
+import os
 import time
 from pathlib import Path
 import re
+import secrets
 import threading
 from urllib.parse import urlparse
 
@@ -25,12 +29,20 @@ import rojak_ner
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "web"
 DATA = ROOT / "data" / "dataset.csv"
-FEEDBACK = ROOT / "web_feedback.jsonl"  # legacy; new submissions use SQLite
+ADMIN_PASSWORD_FROM_ENV = bool(os.environ.get("ROJAK_ADMIN_PASSWORD"))
+ADMIN_PASSWORD = os.environ.get("ROJAK_ADMIN_PASSWORD") or secrets.token_urlsafe(12)
+ADMIN_TOKEN = secrets.token_urlsafe(32)
 
 PRODUCTS = [
-    {"id": "BM-101", "name": "Baju Kurung Classic", "colour": "Royal Blue & Gold", "price": 89, "tag": "BESTSELLER", "style": "navy"},
-    {"id": "BM-102", "name": "Baju Kurung Modern", "colour": "Deep Burgundy", "price": 99, "tag": "NEW ARRIVAL", "style": "sage"},
-    {"id": "BM-103", "name": "Women's Kurta Essential", "colour": "Crimson Red", "price": 79, "tag": "EVERYDAY", "style": "sand"},
+    {"id": "BM-101", "name": "Baju Kurung Classic", "colour": "Royal Blue & Gold", "colours": [
+        {"name": "Royal Blue & Gold", "hex": "#244c98"}, {"name": "Emerald Green & Gold", "hex": "#245f48"},
+        {"name": "Pearl Beige & Gold", "hex": "#d8c4a3"}], "price": 89, "tag": "BESTSELLER", "style": "navy"},
+    {"id": "BM-102", "name": "Baju Kurung Modern", "colour": "Deep Burgundy", "colours": [
+        {"name": "Deep Burgundy", "hex": "#791e3b"}, {"name": "Forest Green", "hex": "#24523e"},
+        {"name": "Dusty Rose", "hex": "#be8291"}], "price": 99, "tag": "NEW ARRIVAL", "style": "sage"},
+    {"id": "BM-103", "name": "Women's Kurta Essential", "colour": "Crimson Red", "colours": [
+        {"name": "Crimson Red", "hex": "#a32135"}, {"name": "Midnight Black", "hex": "#26252a"},
+        {"name": "Sapphire Blue", "hex": "#214a8f"}], "price": 79, "tag": "EVERYDAY", "style": "sand"},
 ]
 ORDERS = [
     {"id": "RJ-261120-1042", "tracking": "MYX782641905", "product": "Baju Kurung Classic", "variant": "Royal Blue & Gold / M", "date": "20 Nov 2026", "status": "In transit", "eta": "25 Nov 2026", "total": 89, "steps": ["Order confirmed", "Packed", "With courier", "In transit"]},
@@ -175,6 +187,53 @@ def matching_order(text):
     return next((o for o in ORDERS if o["id"] in upper or o["tracking"] in upper), None)
 
 
+def catalogue_colour_answer(question, context, language):
+    """Answer catalogue colour choices as catalogue facts, not review claims."""
+    lower = question.lower()
+    colour_word = re.search(r"\b(colou?r|colours|colors|warna|shade)\b", lower)
+    option_word = re.search(r"\b(available|options?|choices?|have|has|got|ada|pilihan|which|what|apa|in|stock)\b", lower)
+    colour_aliases = {"hijau": "green", "biru": "blue", "merah": "red", "hitam": "black",
+                      "krim": "beige", "emas": "gold", "merah jambu": "rose"}
+    requested = next((plain for alias, plain in colour_aliases.items() if re.search(r"\b" + re.escape(alias) + r"\b", lower)), None)
+    if requested is None:
+        requested = next((colour for colour in ("green", "blue", "red", "black", "beige", "rose", "burgundy", "gold")
+                          if re.search(r"\b" + colour + r"\b", lower)), None)
+    if not ((colour_word and option_word) or (requested and option_word)):
+        return None
+    product = next((item for item in PRODUCTS if context.get("kind") == "product" and item["id"] == context.get("id")), None)
+    if product is None:
+        product = next((item for item in PRODUCTS if item["id"].lower() in lower or item["name"].lower() in lower), None)
+    if product is None:
+        reply = ("Produk mana yang anda maksudkan? Pilih Ask about collection pada kad produk."
+                 if language == "ms" else "Which product do you mean? Choose Ask about collection on its card.")
+        return {"reply": reply, "evidence": [], "type": "product_prompt"}
+    names = [colour["name"] for colour in product["colours"]]
+    choices = ", ".join(names)
+    selected = context.get("variant") if context.get("variant") in names else None
+    if selected:
+        selected_note = (f" Pilihan anda: {selected}." if language == "ms" else
+                         f" You pilih: {selected}." if language == "rojak" else
+                         f" Selected: {selected}.")
+    else:
+        selected_note = ""
+    match_note = ""
+    if requested:
+        matching = [name for name in names if requested in name.lower()]
+        if language == "ms":
+            match_note = (f" Ya, {matching[0]} disenaraikan." if matching else f" {requested.title()} tidak tersenarai.")
+        elif language == "rojak":
+            match_note = (f" Ya, {matching[0]} ada dalam pilihan." if matching else f" {requested.title()} tak ada dalam pilihan.")
+        else:
+            match_note = (f" Yes, {matching[0]} is listed." if matching else f" {requested.title()} is not among the listed choices.")
+    if language == "ms":
+        reply = f"Pilihan warna yang disenaraikan untuk {product['name']}: {choices}. Gambar menunjukkan {product['colour']}. Stok semasa belum disahkan.{selected_note}{match_note}"
+    elif language == "rojak":
+        reply = f"Colour choices untuk {product['name']}: {choices}. Gambar tunjuk {product['colour']}. Live stock belum disahkan.{selected_note}{match_note}"
+    else:
+        reply = f"Listed colour choices for {product['name']}: {choices}. The photo shows {product['colour']}. Live stock is not verified.{selected_note}{match_note}"
+    return {"reply": reply, "evidence": [], "type": "catalogue"}
+
+
 def _aspect_from_entities(entities):
     mapping = {"SIZE": "fit", "MATERIAL": "fabric", "COLOUR": "colour"}
     return next((mapping[item.get("label")] for item in entities if item.get("label") in mapping), None)
@@ -312,6 +371,9 @@ def _respond_base(text, context=None):
     wording = re.sub(r"^Order ID:\s*[A-Z0-9-]+\s*[—-]\s*", "", question, flags=re.I)
     lower = wording.lower()
     context = context if isinstance(context, dict) else {}
+    colour_result = catalogue_colour_answer(wording, context, detect_language(wording))
+    if colour_result:
+        return colour_result
     order = matching_order(question)
     if not order and context.get("kind") == "order":
         order = matching_order(str(context.get("id", "")))
@@ -337,6 +399,23 @@ def _respond_base(text, context=None):
 def detect_language(text):
     """Use the shared, transparent English/BM/Rojak lexical heuristic."""
     return classify_language(text)
+
+
+def customer_tone(text):
+    """Conservative complaint/praise cue detection; no claim of emotion diagnosis."""
+    value = str(text).lower()
+    negative = (
+        "i am angry", "i'm angry", "i am upset", "i'm upset", "frustrated",
+        "disappointed", "not happy", "very unhappy", "kecewa", "saya marah",
+        "saya tak puas", "tak puas hati", "my order is late", "order saya lambat",
+        "barang saya rosak", "my item is damaged",
+    )
+    positive = ("i love it", "i'm happy", "i am happy", "saya suka", "saya puas hati", "really happy")
+    if any(cue in value for cue in negative):
+        return "negative"
+    if any(cue in value for cue in positive):
+        return "positive"
+    return "neutral"
 
 
 def localize_reply(reply, language):
@@ -431,6 +510,16 @@ def sentiment_answer(language):
 def respond(text, context=None):
     question = " ".join(str(text).strip().split())[:1000]
     language = detect_language(question)
+    spelling = learning.suggest_typo(question)
+    if spelling:
+        if language == "ms":
+            prompt = f"Adakah maksud anda “{spelling['corrected']}” dan bukannya “{spelling['original']}”?"
+        elif language == "rojak":
+            prompt = f"You maksud “{spelling['corrected']}” instead of “{spelling['original']}” ke?"
+        else:
+            prompt = f"Did you mean “{spelling['corrected']}” instead of “{spelling['original']}”?"
+        return {"reply": prompt, "evidence": [], "type": "spellcheck",
+                "language": language, "spelling": spelling, "suggestions": []}
     sentiment_question = bool(re.search(
         r"\b(sentiment|satisfied|satisfaction|happy with|positive reviews|negative reviews|overall feedback|customer feedback)\b",
         question.lower()
@@ -440,37 +529,65 @@ def respond(text, context=None):
     else:
         result = _respond_base(question, context)
         result["reply"] = localize_reply(result.get("reply", ""), language)
+    tone = customer_tone(question)
+    if tone == "negative" and result.get("type") not in ("greeting", "social"):
+        opening = {
+            "ms": "Maaf, saya faham perkara ini mengecewakan. ",
+            "rojak": "Sorry, I faham this is frustrating. ",
+            "en": "I'm sorry this has been frustrating. ",
+        }
+        result["reply"] = opening.get(language, opening["en"]) + result["reply"]
+    result["customer_sentiment"] = tone
     result["language"] = language
     try:
         result["entities"] = rojak_ner.extract_entities(question)
     except Exception:
         result["entities"] = []
-    if question and result.get("type") == "reviews":
-        try:
-            prediction = learning.predict_aspect(question)
-            alternatives = prediction.get("alternatives", [])
-            result["suggestions"] = [
-                {"aspect": item["aspect"], "label": ASPECTS[item["aspect"]]["label"]}
-                for item in alternatives[:2] if item["aspect"] in ASPECTS
-            ]
-        except Exception:
-            result["suggestions"] = []
+    # Offer topic choices only when clarification is needed, before an answer.
+    if result.get("type") == "clarify":
+        labels = {
+            "en": [("fabric", "Fabric"), ("fit", "Size & fit"), ("quality", "Stitching"), ("colour", "Colour")],
+            "ms": [("fabric", "Kain"), ("fit", "Saiz"), ("quality", "Jahitan"), ("colour", "Warna")],
+            "rojak": [("fabric", "Kain / fabric"), ("fit", "Saiz / fit"), ("quality", "Jahitan"), ("colour", "Warna / colour")],
+        }
+        result["suggestions"] = [{"aspect": key, "label": label} for key, label in labels.get(language, labels["en"])]
     else:
         result["suggestions"] = []
     return result
 
 
 class Handler(BaseHTTPRequestHandler):
-    def _json(self, status, payload):
+    def _json(self, status, payload, headers=None):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
+    def _admin_authorized(self):
+        try:
+            cookie = SimpleCookie()
+            cookie.load(self.headers.get("Cookie", ""))
+            token = cookie.get("rojak_admin")
+            return token is not None and hmac.compare_digest(token.value, ADMIN_TOKEN)
+        except Exception:
+            return False
+
+    def _redirect(self, destination):
+        self.send_response(302)
+        self.send_header("Location", destination)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
         path = urlparse(self.path).path
+        if path in ("/admin", "/admin.html") and not self._admin_authorized():
+            return self._redirect("/?admin=1")
+        if path.startswith("/api/admin/") and not self._admin_authorized():
+            return self._json(401, {"error": "Admin sign-in required"})
         if path == "/api/catalog":
             return self._json(200, {"products": PRODUCTS, "orders": ORDERS, "review_count": len(BOT.df)})
         if path == "/api/health":
@@ -513,6 +630,19 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
         except (ValueError, UnicodeDecodeError):
             return self._json(400, {"error": "Invalid JSON"})
+        if self.path == "/api/admin/login":
+            password = str(payload.get("password", ""))
+            if not hmac.compare_digest(password, ADMIN_PASSWORD):
+                return self._json(401, {"error": "Incorrect admin password"})
+            return self._json(200, {"ok": True}, {
+                "Set-Cookie": f"rojak_admin={ADMIN_TOKEN}; HttpOnly; SameSite=Strict; Path=/"
+            })
+        if self.path == "/api/admin/logout":
+            return self._json(200, {"ok": True}, {
+                "Set-Cookie": "rojak_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
+            })
+        if self.path.startswith("/api/admin/") and not self._admin_authorized():
+            return self._json(401, {"error": "Admin sign-in required"})
         if self.path == "/api/transcribe":
             try:
                 started = time.perf_counter()
@@ -573,6 +703,10 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
     print("Rojak Wardrobe running at http://127.0.0.1:8765", flush=True)
+    if ADMIN_PASSWORD_FROM_ENV:
+        print("Admin password: configured through ROJAK_ADMIN_PASSWORD", flush=True)
+    else:
+        print("Admin password for this run:", ADMIN_PASSWORD, flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

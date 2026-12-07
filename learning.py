@@ -97,8 +97,32 @@ TYPO_CORRECTIONS = {
     "delivry": "delivery", "deliveri": "delivery", "deliveryy": "delivery", "lambatt": "lambat",
     "penghantarn": "penghantaran", "pengantaran": "penghantaran",
     "colur": "colour", "clour": "colour", "warnaa": "warna", "cantikk": "cantik", "selesaa": "selesa", "ngamm": "ngam", "longarr": "longgar",
-    "szie": "size", "siize": "size", "saizz": "saiz", "ketattt": "ketat",
+    "sze": "size", "szie": "size", "siize": "size", "saizz": "saiz", "ketattt": "ketat",
 }
+
+SPELLING_TERMS = {
+    "size", "sizes", "saiz", "fit", "fabric", "kain", "material", "materials", "cotton",
+    "stitching", "jahitan", "quality", "colour", "colours", "color", "colors", "warna",
+    "delivery", "shipping", "parcel", "kurung", "kurta", "product", "products",
+    "order", "orders", "review", "reviews",
+}
+
+def suggest_typo(text):
+    """Suggest one likely domain-word correction before answering."""
+    for match in re.finditer(r"(?u)\b[\w']+\b", str(text or "")):
+        token = match.group().lower()
+        corrected = TYPO_CORRECTIONS.get(token)
+        if not corrected and len(token) >= 3 and token not in SPELLING_TERMS:
+            matches = difflib.get_close_matches(token, sorted(SPELLING_TERMS), n=2, cutoff=0.78)
+            if matches and abs(len(token) - len(matches[0])) <= 1:
+                best = difflib.SequenceMatcher(None, token, matches[0]).ratio()
+                runner_up = difflib.SequenceMatcher(None, token, matches[1]).ratio() if len(matches) > 1 else 0
+                if best - runner_up >= 0.08:
+                    corrected = matches[0]
+        if corrected and corrected != token:
+            revised = text[:match.start()] + corrected + text[match.end():]
+            return {"original": match.group(), "corrected": corrected, "question": revised}
+    return None
 
 def _correct_known_typos(text, known_terms=None):
     value = str(text or "").lower()

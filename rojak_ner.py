@@ -22,7 +22,9 @@ PATTERNS = {
         "traditional outfit", "traditional wear", "baju melayu", "baju kurung moden"
     ],
     "COLOUR": [
-        "royal blue", "deep burgundy", "crimson red", "dusty green",
+        "royal blue", "royal blue & gold", "deep burgundy", "crimson red",
+        "emerald green", "emerald green & gold", "pearl beige", "pearl beige & gold",
+        "forest green", "dusty rose", "midnight black", "sapphire blue", "dusty green",
         "nude cream", "dark blue", "light blue", "navy blue",
         "blue", "biru", "merah", "hitam", "black", "white", "putih",
         "hijau", "green", "pink", "merah jambu", "maroon", "burgundy",

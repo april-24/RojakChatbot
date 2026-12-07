@@ -175,34 +175,56 @@ class ReviewAssistant:
         return self.df.sentiment.value_counts().reindex(['positive','neutral','negative','unknown'],fill_value=0)
 
     def lda_topics(self, n_topics=4):
-        """Discover recurring review themes with LDA; topics are exploratory, not labels."""
+        """Discover interpretable review themes with LDA; topics are not labels."""
         from sklearn.decomposition import LatentDirichletAllocation
         stop_words = {
             "the", "and", "for", "with", "this", "that", "was", "are", "is", "it",
             "to", "of", "in", "on", "at", "my", "very", "so", "but", "not", "you",
             "ni", "tu", "yang", "dan", "dengan", "untuk", "tak", "saya", "dia",
-            "ada", "pun", "je", "lah", "ke", "nya", "ini", "itu", "dah", "sangat"
+            "ada", "pun", "je", "lah", "ke", "nya", "ini", "itu", "dah", "sangat",
+            "baju", "melayu", "seller", "barang", "item", "product", "produk",
+            "thank", "thanks", "terima", "kasih", "ok", "okay", "overall",
+            "aku", "macam", "langsung", "dapat", "diorang", "tq", "tapi",
+            "nak", "pakai", "good", "baik", "memang", "sikit"
         }
-        vec = CountVectorizer(stop_words=list(stop_words), ngram_range=(1, 2),
-                              max_df=0.98, min_df=2, max_features=2000)
-        X = vec.fit_transform(self.df.clean)
+        # Use original review wording here. Retrieval normalization appends
+        # aspect anchors, which otherwise dominate and blur topic keywords.
+        topic_text = self.df.review.astype(str).map(clean_text)
+        topic_aliases = {
+            "kain": "fabric", "material": "fabric", "jahitan": "stitching",
+            "penghantaran": "delivery", "pos": "delivery", "saiz": "size",
+            "ukuran": "size", "selesa": "comfortable", "comfortability": "comfortable",
+            "kualiti": "quality", "warna": "colour", "laju": "fast",
+            "cepat": "fast", "lambat": "slow", "budak": "kids",
+        }
+        for source, target in topic_aliases.items():
+            topic_text = topic_text.str.replace(r"\b" + re.escape(source) + r"\b",
+                                                target, regex=True)
+        vec = CountVectorizer(stop_words=sorted(stop_words), ngram_range=(1, 2),
+                              max_df=0.60, min_df=3, max_features=1800)
+        X = vec.fit_transform(topic_text)
         if X.shape[1] == 0:
             return {"topics": [], "error": "Not enough repeated vocabulary for topic modelling."}
         topic_count = max(1, min(int(n_topics), 6, X.shape[0], X.shape[1]))
         lda = LatentDirichletAllocation(n_components=topic_count, random_state=42,
-                                        learning_method="batch", max_iter=12)
+                                        learning_method="batch", max_iter=25,
+                                        doc_topic_prior=0.25, topic_word_prior=0.08)
         document_topics = lda.fit_transform(X)
         names = vec.get_feature_names_out()
+        topic_weights = lda.components_ / lda.components_.sum(axis=1, keepdims=True)
+        average_weight = topic_weights.mean(axis=0)
+        assigned = np.argmax(document_topics, axis=1)
         results = []
-        for i, topic in enumerate(lda.components_):
-            keywords = [str(names[j]) for j in topic.argsort()[-8:][::-1]]
-            assigned = np.argmax(document_topics, axis=1)
+        for i, topic in enumerate(topic_weights):
+            distinctiveness = topic * np.power(topic / (average_weight + 1e-12), 0.7)
+            keywords = [str(names[j]) for j in distinctiveness.argsort()[-8:][::-1]]
             indices = np.where(assigned == i)[0]
-            examples = [str(self.df.iloc[j].review).strip()[:180] for j in indices[:3]]
+            ranked = sorted(indices, key=lambda j: document_topics[j, i], reverse=True)
+            examples = [str(self.df.iloc[j].review).strip()[:180] for j in ranked[:3]]
             results.append({"topic": i + 1, "keywords": keywords,
                             "review_count": int(len(indices)), "examples": examples})
         return {"topics": results, "document_count": int(X.shape[0]),
-                "note": "LDA discovers word co-occurrence patterns. Topic keywords need human interpretation; they are not verified product categories."}
+                "note": "LDA uses original review words, filters common shop terms and displays distinctive terms and representative reviews. Topics still require human interpretation; there is no ground-truth topic accuracy score."}
 
     def evaluate_sentiment(self):
         """Evaluate text-based sentiment classification against rating-derived proxy labels.

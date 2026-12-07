@@ -6,37 +6,48 @@ A local e-commerce customer-support prototype for answering product-experience q
 
 Use Python 3.11:
 
+```powershell
+# Windows PowerShell, from this extracted project folder
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe web_app.py
+```
+
+On macOS/Linux:
+
 ```bash
-cd ~/RojakChatbot
 python3 -m venv venv311
 source venv311/bin/activate
-python3 -m pip install --upgrade pip
 python3 -m pip install -r requirements.txt
 python3 web_app.py
 ```
 
-Open `http://127.0.0.1:8765`. The admin dashboard is at `http://127.0.0.1:8765/admin`.
+Open `http://127.0.0.1:8765` and choose Guest or Admin. The server prints a fresh admin password in the terminal at startup. To use your own password, set `ROJAK_ADMIN_PASSWORD` before starting the server (for example, `$env:ROJAK_ADMIN_PASSWORD = "your-password"` in PowerShell). The admin dashboard and its APIs require sign-in; **Back to login** signs out.
 
 The first voice transcription downloads the Malaysian Whisper model from Hugging Face. A working internet connection is required for that first download.
 
 ## User workflow
 
-1. Select the Baju Melayu collection.
+1. Browse the women's Baju Kurung and kurta collection; select a listed colour.
 2. Ask a question by typing or recording it.
 3. For voice input, review and edit the transcript in the message box, then press Send.
-4. The chatbot predicts the enquiry aspect, retrieves relevant customer reviews and displays evidence.
+4. The chatbot confirms likely domain-word typos before answering, predicts the enquiry aspect, retrieves relevant customer reviews and displays evidence.
 5. Users can submit corrections. Corrections remain pending until an admin reviews and approves them.
 
 ## Live NLP pipeline
 
 - **Preprocessing and Rojak normalisation:** text cleaning, curated typo correction, approved vocabulary mappings and word/character features.
+- **Spelling confirmation:** likely domain typos such as `sze` → `size` are shown to the customer before an answer; valid terms are left alone.
 - **Aspect classification:** word- and character-level TF-IDF with Logistic Regression. The hybrid decision path uses confidence-aware rule/entity fallbacks.
 - **Named Entity Recognition:** spaCy multilingual NER with an EntityRuler augmentation for domain entities (PRODUCT, COLOUR, SIZE, MATERIAL and PLATFORM). The statistical model must be trained locally with `python3 train_ner.py`; otherwise only the EntityRuler fallback is active.
 - **Knowledge-based retrieval:** word and character TF-IDF vectors with cosine similarity rank the review corpus. Original review text and ratings are retained as evidence.
 - **Human-in-the-loop learning:** pending feedback is not used for training. Only admin-approved aspect annotations and vocabulary mappings are incorporated.
 - **Response generation:** controlled response templates summarise retrieved evidence. This is not an LLM and does not generate verified store-policy facts.
+- **Catalogue colours:** the chatbot can list the colour options defined in the simulated product catalogue. The displayed photos show each product's default colour, and colour choices do not imply live stock.
+- **Customer tone cues:** explicit complaint phrases in English/BM trigger an empathetic opening. This is a conservative keyword heuristic, not a trained emotion classifier.
+- **Answer feedback:** a language-appropriate helpfulness prompt appears after an answer; choosing No opens the correction form. Topic alternatives appear only when the assistant asks for clarification.
 - **Speech-to-text:** Hugging Face Transformers loads `mesolitica/malaysian-whisper-base`; PyAV decodes browser-recorded audio and resamples it to 16 kHz mono before transcription.
-- **Supplementary review analysis:** sentiment is evaluated against star-rating-derived proxy labels; LDA topics are exploratory and require human interpretation. These are dashboard analyses, not the core answering model.
+- **Supplementary review analysis:** sentiment is evaluated against star-rating-derived proxy labels; LDA topics are exploratory and require human interpretation. The dashboard uses bars and confusion-matrix heatmaps instead of raw JSON.
 
 ## Evaluation
 
@@ -64,7 +75,8 @@ For STT, prepare manually corrected reference transcripts for the same recording
 - The language profile is a lexical-marker estimate, not gold-standard language identification.
 - The NER training corpus and aspect test set are small starter datasets. Report their sample sizes and measured metrics; do not present them as representative of all Malaysian Rojak.
 - Rating-derived sentiment is a proxy label and may not match the sentiment expressed in the review text.
-- The local admin workflow is intended for classroom demonstration. Do not expose the unauthenticated local admin endpoint publicly.
+- The admin password protects this local classroom server. It is not a production account system; the server binds only to `127.0.0.1`.
+- LDA uses additional mixed-language stopwords, normalized synonyms and representative reviews to improve topic readability. Its unsupervised topics still have no ground-truth accuracy score.
 
 ## Repository structure
 
