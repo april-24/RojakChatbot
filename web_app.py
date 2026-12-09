@@ -840,7 +840,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 return self._json(400, {"error": str(exc)})
             except ImportError:
-                return self._json(503, {"error": "Whisper is not installed yet. Run: pip install -r requirements.txt"})
+                return self._json(503, {"error": "Voice input is not installed on this server. Type your message instead, or install requirements.txt to enable it."})
             except Exception as exc:
                 return self._json(500, {"error": "Whisper transcription failed: " + str(exc)})
         if self.path == "/api/chat":
@@ -911,8 +911,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
-    print("Rojak Wardrobe running at http://127.0.0.1:8765", flush=True)
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", "8765"))
+    server = ThreadingHTTPServer((host, port), Handler)
+    print(f"Rojak Wardrobe running at http://{'127.0.0.1' if host == '0.0.0.0' else host}:{port}", flush=True)
     if ADMIN_PASSWORD_FROM_ENV:
         print("Admin password: configured through ROJAK_ADMIN_PASSWORD", flush=True)
     else:

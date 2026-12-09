@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: rojak-wardrobe
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-web.txt
+    startCommand: python web_app.py
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: ROJAK_ADMIN_PASSWORD
+        sync: false

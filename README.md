@@ -105,6 +105,26 @@ Sign in as Admin. The dashboard is split into five tabs (the open tab is remembe
 - **Language profile** is a word-list heuristic, not verified language identification.
 - **Speech-to-text** should be measured separately with word error rate on recordings that have hand-corrected transcripts.
 
+## Host online
+
+The server reads `HOST` and `PORT` from the environment (defaults `127.0.0.1` and `8765`).
+
+**Render (free web service).** Push the project to GitHub, then in Render choose **New → Blueprint** and pick the repository; `render.yaml` sets everything up. It installs `requirements-web.txt` (no voice input, about 280 MB RAM, within the free 512 MB). Optionally set `ROJAK_ADMIN_PASSWORD` in the service's environment. The site gets an `https://<name>.onrender.com` address. Free services sleep after 15 minutes without visitors (the next visit takes about a minute) and start with fresh databases after each restart or redeploy.
+
+**Hugging Face Spaces (Docker).** Create a Space with the Docker SDK, add this front matter at the top of the Space's `README.md`, and upload the project files:
+
+```
+---
+title: Rojak Wardrobe
+sdk: docker
+app_port: 7860
+---
+```
+
+The `Dockerfile` installs the full `requirements.txt`, so voice input works too. Data is also reset when the Space restarts.
+
+**From your own computer.** Run `python web_app.py`, then in a second terminal `cloudflared tunnel --url http://127.0.0.1:8765` (Cloudflare quick tunnel, no account needed) and share the `https://….trycloudflare.com` link. Everything works, including saved orders, as long as your computer and both terminals stay on.
+
 ## Tests
 
 ```bash
@@ -138,3 +158,4 @@ They cover cart totals and shipping, cart edits and validation, checkout validat
 - `web/` — storefront (`index.html`, `app.js`, `chat_store.js`, `styles.css`, `shop.css`) and dashboard (`admin.html`, `admin.js`, `admin.css`)
 - `notebooks/` — Colab walkthrough
 - `tests/` — pytest suite and the Node chat-storage test
+- `render.yaml`, `requirements-web.txt`, `Dockerfile` — online hosting (Render, Hugging Face Spaces)

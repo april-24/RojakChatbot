@@ -1,0 +1,6 @@
+# Hosting without voice input (fits small free servers, about 250 MB RAM).
+# For voice input as well, install requirements.txt instead.
+numpy>=1.26,<2.0
+pandas>=2.0
+scikit-learn>=1.3
+spacy>=3.7,<4.0
