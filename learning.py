@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import difflib
 import sqlite3
+from contextlib import contextmanager
 import csv
 import json
 
@@ -87,8 +88,8 @@ DEFAULT_VOCAB = {
     "shipping": "delivery", "penghantaran": "delivery", "courier": "delivery",
 }
 
-# Conservative, domain-specific spelling correction. Fuzzy matching is only
-# attempted against known domain vocabulary; arbitrary words are not rewritten.
+# Conservative, domain-specific spelling correction. Suggestions use only the
+# explicit dictionary so valid Malay/Rojak words are not rewritten by similarity.
 TYPO_CORRECTIONS = {
     "matarial": "material", "materail": "material", "matrial": "material", "materiall": "material", "materal": "material", "matariel": "material", "cotten": "cotton",
     "jahitn": "jahitan", "jahiitan": "jahitan", "jahittan": "jahitan", "jahitann": "jahitan", "jaitan": "jahitan", "jahitann": "jahitan",
@@ -112,13 +113,6 @@ def suggest_typo(text):
     for match in re.finditer(r"(?u)\b[\w']+\b", str(text or "")):
         token = match.group().lower()
         corrected = TYPO_CORRECTIONS.get(token)
-        if not corrected and len(token) >= 3 and token not in SPELLING_TERMS:
-            matches = difflib.get_close_matches(token, sorted(SPELLING_TERMS), n=2, cutoff=0.78)
-            if matches and abs(len(token) - len(matches[0])) <= 1:
-                best = difflib.SequenceMatcher(None, token, matches[0]).ratio()
-                runner_up = difflib.SequenceMatcher(None, token, matches[1]).ratio() if len(matches) > 1 else 0
-                if best - runner_up >= 0.08:
-                    corrected = matches[0]
         if corrected and corrected != token:
             revised = text[:match.start()] + corrected + text[match.end():]
             return {"original": match.group(), "corrected": corrected, "question": revised}
@@ -150,11 +144,17 @@ def _correct_known_typos(text, known_terms=None):
         return best
     return re.sub(r"(?u)\b[\w']+\b", replace_token, value)
 
+@contextmanager
 def connect():
+    """Open the learning database, commit on success and always close the connection."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 def init_db():
     with connect() as db:
@@ -197,11 +197,24 @@ def init_db():
             query_count INTEGER NOT NULL,
             results_json TEXT NOT NULL
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS slang_terms (
+            term TEXT PRIMARY KEY COLLATE NOCASE,
+            normalised TEXT NOT NULL,
+            source_feedback_id INTEGER,
+            approved_at TEXT NOT NULL
+        )""")
         # Migrate databases created by earlier versions of the learning loop.
         columns = {row[1] for row in db.execute("PRAGMA table_info(evaluation_runs)")}
         for name in ("baseline_accuracy", "baseline_macro_f1", "macro_precision", "macro_recall"):
             if name not in columns:
                 db.execute(f"ALTER TABLE evaluation_runs ADD COLUMN {name} REAL")
+        if "result_json" not in columns:
+            db.execute("ALTER TABLE evaluation_runs ADD COLUMN result_json TEXT")
+        feedback_columns = {row[1] for row in db.execute("PRAGMA table_info(feedback)")}
+        for name, kind in (("kind", "TEXT NOT NULL DEFAULT 'answer'"), ("reason", "TEXT"), ("answer", "TEXT"),
+                           ("slang_term", "TEXT"), ("slang_meaning", "TEXT")):
+            if name not in feedback_columns:
+                db.execute(f"ALTER TABLE feedback ADD COLUMN {name} {kind}")
         for term, aspect in DEFAULT_VOCAB.items():
             db.execute("INSERT OR IGNORE INTO vocabulary(term,canonical_aspect,approved_at) VALUES(?,?,?)",
                        (term, aspect, "seed"))
@@ -281,20 +294,43 @@ def _normalize_with_vocab(text, vocab):
     return " ".join([value, *aspect_features]).strip()
 
 
-def submit_feedback(question, correction, predicted_aspect=None):
+FEEDBACK_KINDS = ("answer", "unhelpful", "slang")
+
+
+def submit_feedback(question, correction, predicted_aspect=None, kind="answer", reason=None, answer=None,
+                    slang_term=None, slang_meaning=None):
+    """Store customer feedback as pending. Nothing here changes the chatbot until an admin approves it."""
     init_db()
+    kind = kind if kind in FEEDBACK_KINDS else "answer"
     now = datetime.now(timezone.utc).isoformat()
     with connect() as db:
         cur = db.execute(
-            "INSERT INTO feedback(question,correction,predicted_aspect,created_at) VALUES(?,?,?,?)",
-            (question[:1000], correction[:2000], predicted_aspect if predicted_aspect in ASPECTS else None, now))
+            """INSERT INTO feedback(question,correction,predicted_aspect,created_at,kind,reason,answer,slang_term,slang_meaning)
+               VALUES(?,?,?,?,?,?,?,?,?)""",
+            (str(question)[:1000], str(correction or "")[:2000], predicted_aspect if predicted_aspect in ASPECTS else None,
+             now, kind, (reason or None), (str(answer)[:2000] if answer else None),
+             (str(slang_term).strip().lower()[:60] if slang_term else None),
+             (str(slang_meaning).strip().lower()[:80] if slang_meaning else None)))
         return cur.lastrowid
 
-def review_feedback(feedback_id, decision, corrected_aspect=None, vocab_term=None, vocab_aspect=None):
+
+def approved_slang():
+    init_db()
+    with connect() as db:
+        return [dict(r) for r in db.execute("SELECT * FROM slang_terms ORDER BY term")]
+
+
+def review_feedback(feedback_id, decision, corrected_aspect=None, vocab_term=None, vocab_aspect=None,
+                    slang_term=None, slang_meaning=None):
+    """Approve or reject pending feedback.
+
+    Approved aspect labels become training examples, approved aspect vocabulary
+    becomes a retrieval anchor and approved slang enters the normalisation dictionary.
+    """
     init_db()
     if decision not in ("approved", "rejected"):
         raise ValueError("Decision must be approved or rejected")
-    if decision == "approved" and corrected_aspect not in ASPECTS:
+    if corrected_aspect and corrected_aspect not in ASPECTS:
         raise ValueError("Choose a valid corrected aspect before approval")
     if vocab_term and vocab_aspect not in ASPECTS:
         raise ValueError("Choose a valid vocabulary aspect")
@@ -303,6 +339,17 @@ def review_feedback(feedback_id, decision, corrected_aspect=None, vocab_term=Non
         row = db.execute("SELECT * FROM feedback WHERE id=?", (int(feedback_id),)).fetchone()
         if row is None:
             raise ValueError("Feedback item not found")
+        slang_term = (slang_term or row["slang_term"] or "").strip().lower()
+        slang_meaning = (slang_meaning or row["slang_meaning"] or "").strip().lower()
+        if decision == "approved" and row["kind"] == "slang":
+            if not re.fullmatch(r"[a-z0-9']{1,30}", slang_term) or not slang_meaning:
+                raise ValueError("A slang approval needs a single-word term and its meaning")
+            db.execute("""INSERT INTO slang_terms(term,normalised,source_feedback_id,approved_at) VALUES(?,?,?,?)
+                          ON CONFLICT(term) DO UPDATE SET normalised=excluded.normalised,
+                          source_feedback_id=excluded.source_feedback_id, approved_at=excluded.approved_at""",
+                       (slang_term, slang_meaning, int(feedback_id), now))
+            db.execute("UPDATE feedback SET slang_term=?, slang_meaning=? WHERE id=?",
+                       (slang_term, slang_meaning, int(feedback_id)))
         db.execute("""UPDATE feedback SET status=?,corrected_aspect=?,vocab_term=?,vocab_aspect=?,reviewed_at=?
                       WHERE id=?""",
                    (decision, corrected_aspect if decision == "approved" else None,
@@ -428,6 +475,7 @@ def _rule_based_aspect(question):
 def _classification_metrics(y_true, predictions):
     labels = list(ASPECTS)
     return {
+        "report": classification_report(y_true, predictions, labels=labels, zero_division=0, output_dict=True),
         "accuracy": float(accuracy_score(y_true, predictions)),
         "macro_precision": float(precision_score(y_true, predictions, labels=labels, average="macro", zero_division=0)),
         "macro_recall": float(recall_score(y_true, predictions, labels=labels, average="macro", zero_division=0)),
@@ -481,7 +529,11 @@ def evaluate_classifier():
     approved_count = sum(1 for row in feedback_rows("approved")
                          if row.get("corrected_aspect") in ASPECTS)
 
+    from collections import Counter
+    class_counts = Counter(y_test)
     result = {
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "class_counts": {label: int(class_counts.get(label, 0)) for label in ASPECTS},
         "three_models": three_models,
         "baseline": baseline,
         "learned": learned,
@@ -497,15 +549,39 @@ def evaluate_classifier():
         "test_examples": len(test_examples),
         "test_set": "data/aspect_test_set.csv",
     }
+    init_db()
     with connect() as db:
-        db.execute("""INSERT INTO evaluation_runs(
+        result["run_id"] = db.execute("""INSERT INTO evaluation_runs(
             created_at,accuracy,macro_f1,training_examples,approved_corrections,
-            baseline_accuracy,baseline_macro_f1,macro_precision,macro_recall
-        ) VALUES(?,?,?,?,?,?,?,?,?)""",
-        (datetime.now(timezone.utc).isoformat(), learned["accuracy"], learned["macro_f1"],
+            baseline_accuracy,baseline_macro_f1,macro_precision,macro_recall,result_json
+        ) VALUES(?,?,?,?,?,?,?,?,?,?)""",
+        (result["created_at"], learned["accuracy"], learned["macro_f1"],
          len(trained_X), approved_count, baseline["accuracy"], baseline["macro_f1"],
-         learned["macro_precision"], learned["macro_recall"]))
+         learned["macro_precision"], learned["macro_recall"], json.dumps(result))).lastrowid
     return result
+
+
+def latest_evaluation():
+    """Return the most recent stored classifier evaluation, or None if none has been run."""
+    init_db()
+    with connect() as db:
+        row = db.execute("SELECT id,result_json FROM evaluation_runs WHERE result_json IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
+    if row is None:
+        return None
+    result = json.loads(row["result_json"])
+    result["run_id"] = row["id"]
+    return result
+
+
+def latest_retrieval_evaluation():
+    init_db()
+    with connect() as db:
+        row = db.execute("SELECT * FROM retrieval_evaluation_runs ORDER BY id DESC LIMIT 1").fetchone()
+    if row is None:
+        return None
+    return {"created_at": row["created_at"], "precision_at_5": row["precision_at_5"], "recall_at_5": row["recall_at_5"],
+            "mrr": row["mrr"], "query_count": row["query_count"], "top_k": 5,
+            "results": json.loads(row["results_json"]), "test_set": "data/retrieval_test_set.csv"}
 
 
 def load_retrieval_test_examples():
@@ -560,17 +636,19 @@ def evaluate_retrieval(assistant, top_k=5):
     }
     result = {
         **averages,
+        "created_at": datetime.now(timezone.utc).isoformat(),
         "query_count": count,
         "top_k": top_k,
         "test_set": "data/retrieval_test_set.csv",
         "results": details,
         "note": "Relevance labels are manually assigned. Review IDs refer to the No. column in data/dataset.csv."
     }
+    init_db()
     with connect() as db:
         db.execute("""INSERT INTO retrieval_evaluation_runs(
             created_at,precision_at_5,recall_at_5,mrr,query_count,results_json
         ) VALUES(?,?,?,?,?,?)""",
-        (datetime.now(timezone.utc).isoformat(), averages["precision_at_5"],
+        (result["created_at"], averages["precision_at_5"],
          averages["recall_at_5"], averages["mrr"], count,
          json.dumps(details, ensure_ascii=False)))
     return result
@@ -604,7 +682,11 @@ def summary():
             "SELECT * FROM evaluation_runs ORDER BY id DESC LIMIT 20"
         )]
         vocab_count = db.execute("SELECT COUNT(*) FROM vocabulary").fetchone()[0]
+        slang_count = db.execute("SELECT COUNT(*) FROM slang_terms").fetchone()[0]
     latest = runs[0] if runs else None
+    for run in runs:
+        run.pop("result_json", None)
     return {"feedback_total": feedback_total, **counts, "vocabulary_size": vocab_count,
+            "approved_slang": slang_count, "approved_training_corrections": approved_training,
             "training_examples": len(SEED_EXAMPLES) + approved_training,
             "latest_evaluation": latest, "evaluation_history": runs}

@@ -1,4 +1,4 @@
-"""Local HTML shop and review-grounded customer support API.
+"""Web server and live chatbot pipeline: shop pages, chat, admin dashboard APIs and speech-to-text.
 
 Run: python web_app.py
 """
@@ -24,30 +24,22 @@ from urllib.parse import urlparse
 from nlp_engine import ReviewAssistant, load_reviews, classify_language
 import learning
 import rojak_ner
+import shop
+import normaliser
+import dialogue
+import emotion
 
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "web"
 DATA = ROOT / "data" / "dataset.csv"
+DEFAULT_ADMIN_PASSWORD = "admin12345"
 ADMIN_PASSWORD_FROM_ENV = bool(os.environ.get("ROJAK_ADMIN_PASSWORD"))
-ADMIN_PASSWORD = os.environ.get("ROJAK_ADMIN_PASSWORD") or secrets.token_urlsafe(12)
+ADMIN_PASSWORD = os.environ.get("ROJAK_ADMIN_PASSWORD") or DEFAULT_ADMIN_PASSWORD
 ADMIN_TOKEN = secrets.token_urlsafe(32)
 
-PRODUCTS = [
-    {"id": "BM-101", "name": "Baju Kurung Classic", "colour": "Royal Blue & Gold", "colours": [
-        {"name": "Royal Blue & Gold", "hex": "#244c98"}, {"name": "Emerald Green & Gold", "hex": "#245f48"},
-        {"name": "Pearl Beige & Gold", "hex": "#d8c4a3"}], "price": 89, "tag": "BESTSELLER", "style": "navy"},
-    {"id": "BM-102", "name": "Baju Kurung Modern", "colour": "Deep Burgundy", "colours": [
-        {"name": "Deep Burgundy", "hex": "#791e3b"}, {"name": "Forest Green", "hex": "#24523e"},
-        {"name": "Dusty Rose", "hex": "#be8291"}], "price": 99, "tag": "NEW ARRIVAL", "style": "sage"},
-    {"id": "BM-103", "name": "Women's Kurta Essential", "colour": "Crimson Red", "colours": [
-        {"name": "Crimson Red", "hex": "#a32135"}, {"name": "Midnight Black", "hex": "#26252a"},
-        {"name": "Sapphire Blue", "hex": "#214a8f"}], "price": 79, "tag": "EVERYDAY", "style": "sand"},
-]
-ORDERS = [
-    {"id": "RJ-261120-1042", "tracking": "MYX782641905", "product": "Baju Kurung Classic", "variant": "Royal Blue & Gold / M", "date": "20 Nov 2026", "status": "In transit", "eta": "25 Nov 2026", "total": 89, "steps": ["Order confirmed", "Packed", "With courier", "In transit"]},
-    {"id": "RJ-241102-2078", "tracking": "MYX913578204", "product": "Women's Kurta Essential", "variant": "Crimson Red / L", "date": "02 Nov 2026", "status": "Delivered", "eta": "06 Nov 2026", "total": 79, "steps": ["Order confirmed", "Packed", "With courier", "Delivered"]},
-]
+PRODUCTS = shop.PRODUCTS
+ORDERS = shop.ORDERS  # orders that already exist for every visitor
 
 ASPECTS = {
     "fit": {"label": "sizing and fit", "terms": ["size", "measurement", "fit", "tight", "loose", "big", "small", "accurate"], "query": "size measurement fit tight loose"},
@@ -187,6 +179,41 @@ def matching_order(text):
     return next((o for o in ORDERS if o["id"] in upper or o["tracking"] in upper), None)
 
 
+def catalogue_price_answer(question, context, language):
+    """Answer catalogue price questions using the selected product record."""
+    lower = question.lower()
+    price_question = re.search(
+        r"\b(?:berapa\s+harga|harga\s+berapa|berapa\s+ringgit|how\s+much|price|harga)\b",
+        lower
+    )
+    if not price_question:
+        return None
+    product = next(
+        (item for item in PRODUCTS
+         if context.get("kind") == "product" and item["id"] == context.get("id")),
+        None
+    )
+    if product is None:
+        product = next(
+            (item for item in PRODUCTS
+             if item["id"].lower() in lower or item["name"].lower() in lower),
+            None
+        )
+    if product is None:
+        reply = ("Produk mana yang anda maksudkan? Pilih produk dahulu untuk semak harga."
+                 if language == "ms" else
+                 "Which product do you mean? Select a product first so I can check its price.")
+        return {"reply": reply, "evidence": [], "type": "product_prompt"}
+    price = f"RM{float(product['price']):.2f}"
+    if language == "ms":
+        reply = f"Harga {product['name']} ialah {price}."
+    elif language == "rojak":
+        reply = f"Harga {product['name']} ialah {price} ya."
+    else:
+        reply = f"The price of {product['name']} is {price}."
+    return {"reply": reply, "evidence": [], "type": "catalogue_price"}
+
+
 def catalogue_colour_answer(question, context, language):
     """Answer catalogue colour choices as catalogue facts, not review claims."""
     lower = question.lower()
@@ -270,14 +297,6 @@ def _product_answer_single(question, product_context=False, entities=None):
     if not aspect_key:
         return {"reply": "I can help with what customers said about fabric, stitching, colour and delivery. Which part would you like to know about?", "evidence": [], "type": "clarify"}
     aspect = ASPECTS[aspect_key]
-    # The source corpus is for W Baju Melayu, not the displayed women's collection.
-    # Still surface relevant size evidence, but clearly qualify that it is not a
-    # product-specific fit guarantee.
-    fit_caveat = (
-        "Note: the available sizing reviews are for the W Baju Melayu collection, "
-        "not this selected item, so treat them as general customer experiences rather than a size guarantee. "
-        if product_context and aspect_key == "fit" else ""
-    )
     entity_terms = " ".join(item["text"] for item in entities if item["label"] in ("SIZE", "MATERIAL", "COLOUR"))
     query = question + " " + entity_terms + " " + aspect["query"]
     hits = BOT.retrieve(query, top_k=25)
@@ -313,10 +332,23 @@ def _product_answer_single(question, product_context=False, entities=None):
         detail = "These are past delivery experiences; I can't guarantee a future delivery time."
     else:
         detail = "The comments describe how the item looked to those buyers."
-    quote = " ".join(relevant[0]["review"].split())[:170]
-    reply = f"{fit_caveat}About {aspect['label']}: {detail} {overview} For example, one customer wrote: “{quote}”. You can open the original reviews below."
-    return {"reply": reply, "evidence": [{"review": h["review"], "rating": h["rating"]} for h in relevant[:3]], "type": "reviews"}
+    quote = best_sentence(relevant[0]["review"], aspect["terms"])
+    caveat = ("These reviews describe sizing in general, not this exact item, so use the size chart for measurements. "
+              if aspect_key == "fit" else "")
+    # Answer first (one or two sentences), then the explanation and evidence.
+    reply = f"{detail} {overview}"
+    details = f"{caveat}About {aspect['label']}: based on {len(relevant)} customer reviews. For example, one customer wrote: “{quote}”."
+    return {"reply": reply, "details": details, "evidence": [{"review": h["review"], "rating": h["rating"]} for h in relevant[:3]],
+            "evidence_note": "general", "type": "reviews", "aspect": aspect_key}
 
+
+def best_sentence(review, terms):
+    """Extractive evidence: the review sentence that mentions the most aspect terms."""
+    sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+|\n+", " ".join(str(review).split("\n"))) if part.strip()]
+    if not sentences:
+        return str(review)[:170]
+    scored = max(sentences, key=lambda part: len(set(re.findall(r"\w+", learning.normalize_rojak(part).lower())) & set(terms)))
+    return scored[:170]
 
 
 def product_answer(question, product_context=False, entities=None):
@@ -341,12 +373,14 @@ def product_answer(question, product_context=False, entities=None):
         return _product_answer_single(question, product_context, entities)
 
     parts = []
+    notes = []
     evidence = []
     seen_reviews = set()
     for aspect, clause in detected[:3]:
         result = _product_answer_single(clause, product_context)
         if result.get("type") == "reviews":
             parts.append(result["reply"])
+            notes.append(result.get("details", ""))
             for item in result.get("evidence", []):
                 key = " ".join(item.get("review", "").lower().split())
                 if key and key not in seen_reviews:
@@ -358,8 +392,10 @@ def product_answer(question, product_context=False, entities=None):
     if not evidence:
         return _product_answer_single(question, product_context, entities)
     return {
-        "reply": "I’ll answer each part separately based on the available reviews. " + " ".join(parts),
+        "reply": " ".join(parts),
+        "details": " ".join(note for note in notes if note),
         "evidence": evidence[:6],
+        "evidence_note": "general",
         "type": "reviews"
     }
 
@@ -371,7 +407,11 @@ def _respond_base(text, context=None):
     wording = re.sub(r"^Order ID:\s*[A-Z0-9-]+\s*[—-]\s*", "", question, flags=re.I)
     lower = wording.lower()
     context = context if isinstance(context, dict) else {}
-    colour_result = catalogue_colour_answer(wording, context, detect_language(wording))
+    language = detect_language(wording)
+    price_result = catalogue_price_answer(wording, context, language)
+    if price_result:
+        return price_result
+    colour_result = catalogue_colour_answer(wording, context, language)
     if colour_result:
         return colour_result
     order = matching_order(question)
@@ -382,8 +422,21 @@ def _respond_base(text, context=None):
         return {"reply": f"I found your order {order['id']} for {order['product']} ({order['variant']}). It is {order['status'].lower()}. Parcel code: {order['tracking']}. Estimated delivery/result: {order['eta']}. What else would you like to know?", "evidence": [], "type": "order"}
     if order_terms and not detects_aspect(wording):
         return {"reply": "Sure—I can check your order. Attach it from My Orders or paste its order ID or parcel code here, and tell me what you'd like to know.", "evidence": [], "type": "order_prompt"}
-    if re.search(r"\b(refund|return|cancel|pulangan|pulang|batalkan|bayaran balik)\b", lower):
-        return {"reply": "I do not have a verified store return policy in the review dataset, so I cannot confirm the return window or conditions. Please check the seller official policy or contact the store directly.", "evidence": [], "type": "insufficient"}
+    if re.search(r"\b(cod|cash on delivery|bayar masa barang sampai)\b", lower):
+        return {"reply": dialogue.say("cod_yes", language if language in ("en", "ms", "rojak") else "en"),
+                "details": dialogue.say("pay_methods", language if language in ("en", "ms", "rojak") else "en"),
+                "evidence": [], "type": "payment_policy"}
+    if re.search(r"\b(bye|goodbye|see you|jumpa lagi|dah dulu)\b", lower):
+        if language == "ms":
+            reply = "Jumpa lagi! Terima kasih kerana menghubungi kami."
+        elif language == "rojak":
+            reply = "Bye! Thanks for chatting dengan kami. Jumpa lagi!"
+        else:
+            reply = "Goodbye! Thanks for chatting with us. Have a great day!"
+        return {"reply": reply, "evidence": [], "type": "social"}
+    if re.search(r"\b(refund|return|pulangan|pulang|bayaran balik)\b", lower):
+        policy_language = "ms" if language == "ms" else "en"
+        return {"reply": shop.facts()["policies"]["returns"][policy_language], "evidence": [], "type": "policy"}
     if re.search(r"\b(hi|hello|hey|hai|helo|assalamualaikum)\b", lower) and len(lower.split()) <= 4:
         return {"reply": "Hi! Happy to help. Ask me about fabric, stitching, delivery reviews or an order. You can mix English and BM—no problem.", "evidence": [], "type": "greeting"}
     if re.search(r"\b(thank|thanks|terima kasih|tq)\b", lower):
@@ -399,23 +452,6 @@ def _respond_base(text, context=None):
 def detect_language(text):
     """Use the shared, transparent English/BM/Rojak lexical heuristic."""
     return classify_language(text)
-
-
-def customer_tone(text):
-    """Conservative complaint/praise cue detection; no claim of emotion diagnosis."""
-    value = str(text).lower()
-    negative = (
-        "i am angry", "i'm angry", "i am upset", "i'm upset", "frustrated",
-        "disappointed", "not happy", "very unhappy", "kecewa", "saya marah",
-        "saya tak puas", "tak puas hati", "my order is late", "order saya lambat",
-        "barang saya rosak", "my item is damaged",
-    )
-    positive = ("i love it", "i'm happy", "i am happy", "saya suka", "saya puas hati", "really happy")
-    if any(cue in value for cue in negative):
-        return "negative"
-    if any(cue in value for cue in positive):
-        return "positive"
-    return "neutral"
 
 
 def localize_reply(reply, language):
@@ -450,6 +486,7 @@ def localize_reply(reply, language):
         "These are past delivery experiences; I can't guarantee a future delivery time.": ("Ini ialah pengalaman penghantaran terdahulu; saya tidak dapat menjamin tempoh penghantaran akan datang.", "Ini past delivery experience; I can't guarantee next delivery time."),
         "The comments describe how the item looked to those buyers.": ("Ulasan ini menerangkan rupa produk menurut pembeli.", "Comments ni describe how the item looked to buyers."),
         "For example, one customer wrote:": ("Sebagai contoh, seorang pelanggan menulis:", "For example, one customer wrote:"),
+        "These reviews describe sizing in general, not this exact item, so use the size chart for measurements.": ("Ulasan ini tentang saiz secara umum, bukan khusus untuk item ini, jadi rujuk carta saiz untuk ukuran.", "Reviews ni pasal sizing secara umum, bukan item ni specifically, so refer size chart untuk ukuran."),
         "You can open the original reviews below.": ("Anda boleh melihat ulasan asal di bawah.", "You can check original reviews kat bawah."),
         "Hi! Happy to help. Ask me about fabric, stitching, delivery reviews or an order. You can mix English and BM—no problem.": ("Hai! Saya boleh bantu. Tanya saya tentang kain, jahitan, penghantaran atau pesanan anda.", "Hi! Boleh je tanya pasal fabric, stitching, delivery atau order. English and BM pun okay."),
         "You're welcome! Let me know if you'd like to check another product detail or an order.": ("Sama-sama! Beritahu saya jika anda ingin menyemak butiran produk atau pesanan lain.", "You're welcome! Kalau nak check product detail atau order lain, just tanya ya."),
@@ -462,6 +499,8 @@ def localize_reply(reply, language):
 
         "Sorry, I couldn't connect to the shop assistant. Please try again.": ("Maaf, saya tidak dapat menyambung kepada pembantu kedai. Sila cuba lagi.", "Sorry, connection problem tadi. Please try again ya.")
     }
+    reply = re.sub(r"based on (\d+) customer reviews\.",
+                   (r"berdasarkan \1 ulasan pelanggan." if language == "ms" else r"based on \1 customer reviews."), reply)
     for source, versions in translations.items():
         reply = reply.replace(source, versions[0] if language == "ms" else versions[1])
     if language == "ms":
@@ -507,44 +546,107 @@ def sentiment_answer(language):
     return {"reply": reply, "evidence": evidence, "type": "sentiment"}
 
 
-def respond(text, context=None):
+def review_answer(turn):
+    """Answer a product-experience question from retrieved customer reviews (answer first, evidence second)."""
+    context = dict(turn.context or {})
+    if not context and turn.state.get("product_id"):
+        context = {"kind": "product", "id": turn.state["product_id"]}
+    result = _respond_base(turn.norm["normalised"] if turn.norm else turn.text, context)
+    result["reply"] = localize_reply(result.get("reply", ""), turn.lang)
+    if result.get("details"):
+        result["details"] = localize_reply(result["details"], turn.lang)
+    return result
+
+
+SENTIMENT_RE = re.compile(r"\b(sentiment|satisfied|satisfaction|positive reviews|negative reviews|overall feedback|customer feedback)\b")
+
+
+def respond(text, context=None, session_id=None, customer_id=None, ui_lang="en", confirm_correction=None):
+    """Full live pipeline for one customer message.
+
+    text -> Rojak/typo normalisation -> language choice -> typo confirmation ->
+    intent + slots + dialogue state -> shop facts / cart / orders / review retrieval -> reply.
+    """
     question = " ".join(str(text).strip().split())[:1000]
-    language = detect_language(question)
-    spelling = learning.suggest_typo(question)
-    if spelling:
-        if language == "ms":
-            prompt = f"Adakah maksud anda “{spelling['corrected']}” dan bukannya “{spelling['original']}”?"
-        elif language == "rojak":
-            prompt = f"You maksud “{spelling['corrected']}” instead of “{spelling['original']}” ke?"
-        else:
-            prompt = f"Did you mean “{spelling['corrected']}” instead of “{spelling['original']}”?"
-        return {"reply": prompt, "evidence": [], "type": "spellcheck",
-                "language": language, "spelling": spelling, "suggestions": []}
-    sentiment_question = bool(re.search(
-        r"\b(sentiment|satisfied|satisfaction|happy with|positive reviews|negative reviews|overall feedback|customer feedback)\b",
-        question.lower()
-    ))
-    if sentiment_question:
+    context = context if isinstance(context, dict) else {}
+    state = shop.load_session(session_id) if session_id else {}
+    if isinstance(confirm_correction, dict) and confirm_correction.get("token") and confirm_correction.get("word"):
+        state.setdefault("confirmed", {})[str(confirm_correction["token"]).lower()[:40]] = str(confirm_correction["word"]).lower()[:40]
+    norm = normaliser.normalise(question, state.get("confirmed"))
+    language = detect_language(norm["normalised"])
+    if language == "uncertain":
+        # Names, phone numbers or "M" carry no language: keep the conversation's language, else the website setting.
+        language = state.get("lang") or ("ms" if ui_lang == "ms" else "en")
+    else:
+        state["lang"] = language
+    if not question:
+        return {"reply": dialogue.say("clarify", language), "details": "", "evidence": [], "type": "clarify",
+                "actions": [], "refresh": [], "language": language, "suggestions": []}
+
+    pending = state.get("pending") or {}
+    awaiting_confirmation = pending.get("type") == "confirm"
+    upset = emotion.analyse(question, norm)
+    if norm["typos"] and not awaiting_confirmation and upset["intensity"] < 0.6:  # never quiz an upset customer about spelling
+        # Ask about the unclear word before answering anything else.
+        typo = norm["typos"][0]
+        options = typo["candidates"]
+        corrected = [normaliser.apply_correction(question, typo["token"], word) for word in options]
+        prompt = (dialogue.say("typo", language, word=options[0]) if len(options) == 1 else
+                  dialogue.say("typo_two", language, first=options[0], second=options[1]))
+        actions = [{"type": "correction", "label": dialogue.say("typo_yes", language, word=word), "text": fixed,
+                    "token": typo["token"], "word": word} for word, fixed in zip(options, corrected)]
+        actions.append({"type": "edit", "label": dialogue.say("edit_question", language), "text": question})
+        shop.save_session(session_id, state)
+        return {"reply": prompt, "details": "", "evidence": [], "type": "spellcheck", "language": language,
+                "spelling": {"original": typo["token"], "corrected": options[0], "question": corrected[0], "candidates": options},
+                "actions": actions, "refresh": [], "suggestions": [], "normalised": norm["normalised"]}
+
+    prediction = {"intent": "sentiment", "confidence": 1.0, "method": "rule"}
+    if SENTIMENT_RE.search(norm["normalised"].lower()) and not awaiting_confirmation:
         result = sentiment_answer(language)
     else:
-        result = _respond_base(question, context)
-        result["reply"] = localize_reply(result.get("reply", ""), language)
-    tone = customer_tone(question)
+        result, prediction = dialogue.respond(
+            question, norm, language, state, customer_id or "guest", context,
+            reviews=review_answer, detect_aspect=lambda value: detects_aspect(value))
+    result.setdefault("details", "")
+    result.setdefault("actions", [])
+    result.setdefault("refresh", [])
+
+    # Customer emotion: an empathetic opening that matches how the customer feels, and a person to talk to when it is strong.
+    feeling = upset
+    tone = feeling["label"]
     if tone == "negative" and result.get("type") not in ("greeting", "social"):
-        opening = {
-            "ms": "Maaf, saya faham perkara ini mengecewakan. ",
-            "rojak": "Sorry, I faham this is frustrating. ",
-            "en": "I'm sorry this has been frustrating. ",
-        }
-        result["reply"] = opening.get(language, opening["en"]) + result["reply"]
-    result["customer_sentiment"] = tone
-    result["language"] = language
+        if result.get("type") == "complaint" and feeling["emotion"] in ("angry", "frustrated"):
+            # Replace the complaint's generic first sentence with an opening that fits the emotion.
+            first, _, rest = result["reply"].partition(". ")
+            apology = re.match(r"\s*(i'?m sorry|sorry|maaf|i understand)", first, re.I)
+            result["reply"] = (emotion.opening(feeling, language) + (rest if apology else result["reply"])).strip()
+        elif result.get("type") != "complaint":
+            result["reply"] = emotion.opening(feeling, language) + result["reply"]
+        if feeling["intensity"] >= 0.6 and not any(a.get("type") == "staff" for a in result.get("actions", [])):
+            result.setdefault("actions", []).append(dialogue.staff_action(language, "delivery" if feeling["emotion"] == "frustrated" else "other"))
+    elif tone == "positive" and result.get("type") == "social":
+        result["reply"] = emotion.opening(feeling, language) + result["reply"]
+
+    # Two unanswered questions in a row: offer a person instead of guessing again.
+    if result.get("type") in ("clarify", "insufficient"):
+        state["misses"] = int(state.get("misses", 0)) + 1
+        if state["misses"] >= 2:
+            result["details"] = (result["details"] + " " + dialogue.say("unhelpful_staff", language)).strip()
+            result["actions"].append(dialogue.staff_action(language))
+    else:
+        state["misses"] = 0
+    shop.save_session(session_id, state)
+
+    result.update({"customer_sentiment": tone, "customer_emotion": feeling, "language": language, "intent": prediction.get("intent"),
+                   "intent_confidence": round(float(prediction.get("confidence", 0)), 3),
+                   "intent_method": prediction.get("method"), "normalised": norm["normalised"],
+                   "substitutions": norm["applied"], "negated": norm["negated"]})
     try:
         result["entities"] = rojak_ner.extract_entities(question)
     except Exception:
         result["entities"] = []
-    # Offer topic choices only when clarification is needed, before an answer.
-    if result.get("type") == "clarify":
+    if result.get("type") == "clarify" and not result["actions"]:
         labels = {
             "en": [("fabric", "Fabric"), ("fit", "Size & fit"), ("quality", "Stitching"), ("colour", "Colour")],
             "ms": [("fabric", "Kain"), ("fit", "Saiz"), ("quality", "Jahitan"), ("colour", "Warna")],
@@ -556,16 +658,49 @@ def respond(text, context=None):
     return result
 
 
+def pipeline_overview():
+    """Plain-language description of the live pipeline for the admin dashboard."""
+    try:
+        ner = rojak_ner.model_status()
+    except Exception as exc:
+        ner = {"mode": "unavailable", "trained_model_loaded": False, "note": str(exc)}
+    return {"ner": ner, "reviews": int(len(BOT.df)), "intents": sorted(dialogue.INTENT_EXAMPLES),
+            "intent_examples": sum(len(v) for v in dialogue.INTENT_EXAMPLES.values()),
+            "aspect_seed_examples": len(learning.SEED_EXAMPLES), "dictionary_entries": len(normaliser.dictionary())}
+
+
 class Handler(BaseHTTPRequestHandler):
+    def _customer(self):
+        """Anonymous customer ID kept in a cookie so carts and orders survive refreshes and restarts."""
+        try:
+            cookie = SimpleCookie()
+            cookie.load(self.headers.get("Cookie", ""))
+            value = cookie.get("rojak_customer")
+            if value and re.fullmatch(r"[A-Za-z0-9_-]{16,64}", value.value):
+                return value.value, None
+        except Exception:
+            pass
+        new = secrets.token_urlsafe(18)
+        return new, f"rojak_customer={new}; SameSite=Lax; Path=/; Max-Age=31536000"
+
     def _json(self, status, payload, headers=None):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        if getattr(self, "_set_cookie", None):
+            self.send_header("Set-Cookie", self._set_cookie)
         for name, value in (headers or {}).items():
             self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
+
+    def _shop_error(self, error):
+        payload = {"error": str(error), "code": getattr(error, "code", "error")}
+        if getattr(error, "fields", None):
+            payload["fields"] = error.fields
+        return self._json(400, payload)
 
     def _admin_authorized(self):
         try:
@@ -584,18 +719,41 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        self.customer_id, self._set_cookie = self._customer()
         if path in ("/admin", "/admin.html") and not self._admin_authorized():
             return self._redirect("/?admin=1")
         if path.startswith("/api/admin/") and not self._admin_authorized():
             return self._json(401, {"error": "Admin sign-in required"})
         if path == "/api/catalog":
-            return self._json(200, {"products": PRODUCTS, "orders": ORDERS, "review_count": len(BOT.df)})
+            policies = shop.facts()["policies"]
+            return self._json(200, {"products": PRODUCTS, "orders": shop.orders_for(self.customer_id),
+                                    "cart": shop.cart(self.customer_id), "review_count": len(BOT.df),
+                                    "policies": policies, "payment_methods": shop.PAYMENT_METHODS,
+                                    "states": shop.MALAYSIAN_STATES, "facts": shop.facts()["products"]})
+        if path == "/api/cart":
+            return self._json(200, shop.cart(self.customer_id))
+        if path == "/api/orders":
+            return self._json(200, {"orders": shop.orders_for(self.customer_id)})
+        if path.startswith("/api/orders/"):
+            order = shop.get_order(path.rsplit("/", 1)[-1], self.customer_id)
+            return self._json(200, order) if order else self._json(404, {"error": "Order not found"})
         if path == "/api/health":
             return self._json(200, {"ok": True, "reviews": len(BOT.df)})
         if path == "/api/admin/summary":
             return self._json(200, learning.summary())
+        if path == "/api/admin/overview":
+            return self._json(200, pipeline_overview())
         if path == "/api/admin/feedback":
             return self._json(200, {"feedback": learning.feedback_rows()})
+        if path == "/api/admin/evaluation/latest":
+            return self._json(200, {"evaluation": learning.latest_evaluation()})
+        if path == "/api/admin/retrieval/latest":
+            return self._json(200, {"evaluation": learning.latest_retrieval_evaluation(),
+                                    "history": learning.retrieval_evaluation_history()})
+        if path == "/api/admin/slang":
+            return self._json(200, {"entries": normaliser.dictionary_rows()})
+        if path == "/api/admin/tickets":
+            return self._json(200, {"tickets": shop.tickets()})
         if path == "/api/admin/sentiment":
             return self._json(200, BOT.sentiment_analysis())
         if path == "/api/admin/topics":
@@ -613,22 +771,28 @@ class Handler(BaseHTTPRequestHandler):
         if PUBLIC.resolve() not in target.parents or not target.is_file():
             self.send_error(404)
             return
-        mime = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml"}.get(target.suffix, "application/octet-stream")
+        mime = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
+                ".png": "image/png", ".jpg": "image/jpeg"}.get(target.suffix, "application/octet-stream")
         body = target.read_bytes()
         self.send_response(200)
-        self.send_header("Content-Type", f"{mime}; charset=utf-8")
+        self.send_header("Content-Type", f"{mime}; charset=utf-8" if mime.startswith("text") else mime)
         self.send_header("Content-Length", str(len(body)))
+        if self._set_cookie and target.suffix == ".html":
+            self.send_header("Set-Cookie", self._set_cookie)
         self.end_headers()
         self.wfile.write(body)
 
     def do_POST(self):
+        self.customer_id, self._set_cookie = self._customer()
         size = int(self.headers.get("Content-Length", "0"))
         limit = 20 * 1024 * 1024 if self.path == "/api/transcribe" else 100_000
         if size > limit:
             return self._json(413, {"error": "Request too large"})
         try:
-            payload = json.loads(self.rfile.read(size))
+            payload = json.loads(self.rfile.read(size) or b"{}")
         except (ValueError, UnicodeDecodeError):
+            return self._json(400, {"error": "Invalid JSON"})
+        if not isinstance(payload, dict):
             return self._json(400, {"error": "Invalid JSON"})
         if self.path == "/api/admin/login":
             password = str(payload.get("password", ""))
@@ -643,6 +807,30 @@ class Handler(BaseHTTPRequestHandler):
             })
         if self.path.startswith("/api/admin/") and not self._admin_authorized():
             return self._json(401, {"error": "Admin sign-in required"})
+        try:
+            if self.path == "/api/cart/add":
+                return self._json(200, shop.add_to_cart(self.customer_id, payload.get("product_id"), payload.get("colour"),
+                                                        payload.get("size"), payload.get("quantity", 1)))
+            if self.path == "/api/cart/update":
+                return self._json(200, shop.update_cart_item(self.customer_id, payload.get("line_id"), payload.get("quantity"),
+                                                             payload.get("colour"), payload.get("size")))
+            if self.path == "/api/cart/remove":
+                return self._json(200, shop.remove_cart_item(self.customer_id, payload.get("line_id")))
+            if self.path == "/api/checkout":
+                return self._json(200, shop.checkout(self.customer_id, payload.get("details")))
+            if self.path == "/api/orders/pay":
+                return self._json(200, shop.pay(payload.get("order_id"), self.customer_id, payload.get("method")))
+            if self.path == "/api/orders/cancel-payment":
+                return self._json(200, shop.cancel_payment(payload.get("order_id"), self.customer_id, payload.get("method")))
+            if self.path == "/api/orders/cancel":
+                return self._json(200, shop.cancel_order(payload.get("order_id"), self.customer_id))
+            if self.path == "/api/support":
+                return self._json(200, shop.create_ticket(self.customer_id, payload.get("category"), payload.get("message"),
+                                                          payload.get("order_id"), payload.get("contact")))
+        except shop.ShopError as error:
+            return self._shop_error(error)
+        except (TypeError, ValueError):
+            return self._json(400, {"error": "Invalid request"})
         if self.path == "/api/transcribe":
             try:
                 started = time.perf_counter()
@@ -657,19 +845,36 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(500, {"error": "Whisper transcription failed: " + str(exc)})
         if self.path == "/api/chat":
             started = time.perf_counter()
-            result = respond(payload.get("message", ""), payload.get("context"))
+            ui_lang = "ms" if payload.get("ui_lang") == "ms" else "en"
+            result = respond(payload.get("message", ""), payload.get("context"), payload.get("session_id"),
+                             self.customer_id, ui_lang, payload.get("confirm_correction"))
             result["response_time_ms"] = round((time.perf_counter() - started) * 1000, 1)
             return self._json(200, result)
+        if self.path == "/api/chat/reset":
+            # Clears only this browser's conversation memory, never feedback, vocabulary or evaluations.
+            return self._json(200, {"cleared": shop.clear_session(payload.get("session_id"))})
         if self.path == "/api/feedback":
             question = str(payload.get("question", "")).strip()[:1000]
             correction = str(payload.get("correction", "")).strip()[:2000]
-            if not question or not correction:
+            kind = payload.get("kind") if payload.get("kind") in learning.FEEDBACK_KINDS else "answer"
+            slang_term = str(payload.get("slang_term") or "").strip()
+            slang_meaning = str(payload.get("slang_meaning") or "").strip()
+            if kind == "slang" and not (slang_term and slang_meaning):
+                return self._json(400, {"error": "Please enter the word and what it means"})
+            if kind != "slang" and not question:
+                return self._json(400, {"error": "Question is required"})
+            if kind == "answer" and not correction:
                 return self._json(400, {"error": "Question and correction are required"})
-            feedback_id = learning.submit_feedback(question, correction, detects_aspect(question))
-            return self._json(200, {"saved": True, "id": feedback_id, "status": "pending", "note": "Saved for human review; not used for learning until approved"})
+            feedback_id = learning.submit_feedback(question or slang_term, correction, detects_aspect(question) if question else None,
+                                                   kind=kind, reason=payload.get("reason"), answer=payload.get("answer"),
+                                                   slang_term=slang_term, slang_meaning=slang_meaning)
+            return self._json(200, {"saved": True, "id": feedback_id, "status": "pending",
+                                    "note": "Saved for admin review; not used until approved"})
         if self.path == "/api/admin/review":
             try:
-                learning.review_feedback(payload.get("id"), payload.get("decision"), payload.get("corrected_aspect"), payload.get("vocab_term"), payload.get("vocab_aspect"))
+                learning.review_feedback(payload.get("id"), payload.get("decision"), payload.get("corrected_aspect") or None,
+                                         payload.get("vocab_term"), payload.get("vocab_aspect"),
+                                         payload.get("slang_term"), payload.get("slang_meaning"))
                 if payload.get("decision") == "approved":
                     global BOT
                     BOT = load_bot()  # rebuild word + character TF-IDF matrices with approved vocabulary
@@ -689,6 +894,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, learning.evaluate_classifier())
             except Exception as exc:
                 return self._json(500, {"error": str(exc)})
+        if self.path == "/api/admin/emotion":
+            sample = str(payload.get("text", "")).strip()[:500]
+            if not sample:
+                return self._json(400, {"error": "Enter a message to analyse."})
+            return self._json(200, {"text": sample, **emotion.analyse(sample)})
         if self.path == "/api/admin/ner":
             sample = str(payload.get("text", "")).strip()[:500]
             if not sample:
@@ -706,7 +916,7 @@ if __name__ == "__main__":
     if ADMIN_PASSWORD_FROM_ENV:
         print("Admin password: configured through ROJAK_ADMIN_PASSWORD", flush=True)
     else:
-        print("Admin password for this run:", ADMIN_PASSWORD, flush=True)
+        print(f"Admin password: {DEFAULT_ADMIN_PASSWORD} (set ROJAK_ADMIN_PASSWORD to use a different one)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

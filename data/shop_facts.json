@@ -1,0 +1,347 @@
+{
+  "products": {
+    "BM-101": {
+      "material": {
+        "en": "Premium cotton with a soft satin finish (100% cotton), lined bodice",
+        "ms": "Kapas premium dengan kemasan satin lembut (100% kapas), bahagian badan berlapik"
+      },
+      "comfort": [
+        "breathable",
+        "structured"
+      ],
+      "comfort_note": {
+        "en": "Cotton lets air through, so it suits warm days and long gatherings.",
+        "ms": "Kapas membolehkan udara masuk, sesuai untuk cuaca panas dan majlis yang lama."
+      },
+      "occasions": [
+        "raya",
+        "wedding",
+        "formal"
+      ],
+      "care": {
+        "en": "Hand wash cold or machine wash gentle at 30°C inside out. Wash dark colours separately, do not bleach, dry in the shade and iron on medium heat.",
+        "ms": "Basuh tangan dengan air sejuk atau mesin (lembut, 30°C) secara terbalik. Asingkan warna gelap, jangan guna peluntur, jemur di tempat teduh dan gosok pada suhu sederhana."
+      },
+      "fit_note": {
+        "en": "Classic straight cut. If you are between two sizes, choose the bigger one.",
+        "ms": "Potongan lurus klasik. Jika ukuran anda di antara dua saiz, pilih saiz yang lebih besar."
+      },
+      "size_chart": {
+        "XS": {
+          "bust": 86,
+          "waist": 74,
+          "hip": 94,
+          "length": 102
+        },
+        "S": {
+          "bust": 91,
+          "waist": 79,
+          "hip": 99,
+          "length": 104
+        },
+        "M": {
+          "bust": 96,
+          "waist": 84,
+          "hip": 104,
+          "length": 106
+        },
+        "L": {
+          "bust": 102,
+          "waist": 90,
+          "hip": 110,
+          "length": 108
+        },
+        "XL": {
+          "bust": 108,
+          "waist": 96,
+          "hip": 116,
+          "length": 110
+        }
+      }
+    },
+    "BM-102": {
+      "material": {
+        "en": "Crepe (95% polyester, 5% spandex) with a light stretch",
+        "ms": "Kain krep (95% poliester, 5% spandeks) yang sedikit anjal"
+      },
+      "comfort": [
+        "stretch",
+        "flowy",
+        "light"
+      ],
+      "comfort_note": {
+        "en": "Light, flowy crepe with a little stretch; less breathable than cotton on very hot days.",
+        "ms": "Kain krep ringan dan beralun dengan sedikit regangan; kurang menyerap udara berbanding kapas pada hari yang sangat panas."
+      },
+      "occasions": [
+        "raya",
+        "formal",
+        "wedding",
+        "dinner"
+      ],
+      "care": {
+        "en": "Machine wash cold on a gentle cycle, do not tumble dry, iron on low heat or steam.",
+        "ms": "Basuh mesin dengan air sejuk (kitaran lembut), jangan guna pengering, gosok pada suhu rendah atau guna stim."
+      },
+      "fit_note": {
+        "en": "Modern A-line cut with a slightly fitted waist. Choose your usual size.",
+        "ms": "Potongan A-line moden dengan pinggang sedikit terbentuk. Pilih saiz biasa anda."
+      },
+      "size_chart": {
+        "XS": {
+          "bust": 84,
+          "waist": 70,
+          "hip": 92,
+          "length": 100
+        },
+        "S": {
+          "bust": 89,
+          "waist": 75,
+          "hip": 97,
+          "length": 102
+        },
+        "M": {
+          "bust": 94,
+          "waist": 80,
+          "hip": 102,
+          "length": 104
+        },
+        "L": {
+          "bust": 100,
+          "waist": 86,
+          "hip": 108,
+          "length": 106
+        },
+        "XL": {
+          "bust": 106,
+          "waist": 92,
+          "hip": 114,
+          "length": 108
+        }
+      }
+    },
+    "BM-103": {
+      "material": {
+        "en": "Cotton-linen blend (70% cotton, 30% linen)",
+        "ms": "Campuran kapas-linen (70% kapas, 30% linen)"
+      },
+      "comfort": [
+        "breathable",
+        "light",
+        "loose"
+      ],
+      "comfort_note": {
+        "en": "Airy cotton-linen with a relaxed cut, made for everyday wear in hot weather.",
+        "ms": "Kapas-linen yang lapang dengan potongan santai, sesuai dipakai setiap hari dalam cuaca panas."
+      },
+      "occasions": [
+        "casual",
+        "office"
+      ],
+      "care": {
+        "en": "Machine wash at 30°C, iron on medium-high while slightly damp. Linen may soften after the first few washes.",
+        "ms": "Basuh mesin pada 30°C, gosok pada suhu sederhana tinggi ketika masih sedikit lembap. Linen akan menjadi lebih lembut selepas beberapa kali basuhan."
+      },
+      "fit_note": {
+        "en": "Relaxed straight cut. Size down if you prefer a closer fit.",
+        "ms": "Potongan lurus santai. Pilih saiz lebih kecil jika mahu lebih padan."
+      },
+      "size_chart": {
+        "XS": {
+          "bust": 90,
+          "waist": 84,
+          "hip": 96,
+          "length": 96
+        },
+        "S": {
+          "bust": 95,
+          "waist": 89,
+          "hip": 101,
+          "length": 98
+        },
+        "M": {
+          "bust": 100,
+          "waist": 94,
+          "hip": 106,
+          "length": 100
+        },
+        "L": {
+          "bust": 106,
+          "waist": 100,
+          "hip": 112,
+          "length": 102
+        },
+        "XL": {
+          "bust": 112,
+          "waist": 106,
+          "hip": 118,
+          "length": 104
+        }
+      }
+    }
+  },
+  "policies": {
+    "delivery": {
+      "en": "Orders are packed within 1–2 working days. Delivery takes 2–4 working days in West Malaysia and 4–7 working days in Sabah, Sarawak and Labuan. Shipping is RM8.00, and free for orders of RM150.00 or more.",
+      "ms": "Pesanan dibungkus dalam 1–2 hari bekerja. Penghantaran mengambil masa 2–4 hari bekerja di Semenanjung dan 4–7 hari bekerja di Sabah, Sarawak dan Labuan. Caj penghantaran RM8.00, dan percuma untuk pesanan RM150.00 ke atas."
+    },
+    "returns": {
+      "en": "You can return or exchange an item within 14 days of delivery if it is unworn, unwashed and has its tags. One size exchange is free. Refunds go back to the original payment method within 7 working days after we receive and check the item; cash-on-delivery orders are refunded by bank transfer. Faulty or wrong items are returned at our cost.",
+      "ms": "Anda boleh memulangkan atau menukar barang dalam tempoh 14 hari selepas diterima jika belum dipakai, belum dibasuh dan masih bertag. Satu pertukaran saiz adalah percuma. Bayaran balik dibuat kepada kaedah pembayaran asal dalam 7 hari bekerja selepas kami menerima dan memeriksa barang; pesanan bayar semasa terima (COD) dibayar balik melalui pindahan bank. Barang rosak atau salah dipulangkan atas kos kami."
+    },
+    "payment": {
+      "en": "We accept cash on delivery (COD) for orders up to RM500.00, online banking (FPX) and e-wallet. Pay-later and instalment plans are not available.",
+      "ms": "Kami menerima bayar semasa terima (COD) untuk pesanan sehingga RM500.00, perbankan dalam talian (FPX) dan e-dompet. Bayar kemudian dan ansuran tidak ditawarkan."
+    },
+    "cancellation": {
+      "en": "You can cancel an order until it is shipped. Paid orders are refunded within 7 working days. Once an order is shipped it can no longer be cancelled, but you can return it under our return policy.",
+      "ms": "Anda boleh membatalkan pesanan selagi ia belum dihantar. Pesanan yang telah dibayar akan dibayar balik dalam 7 hari bekerja. Selepas dihantar, pesanan tidak boleh dibatalkan tetapi boleh dipulangkan mengikut polisi pemulangan."
+    },
+    "contact": {
+      "en": "Our customer care team replies Monday to Saturday, 9am–6pm. Use the Contact staff button and they will get back to you.",
+      "ms": "Pasukan khidmat pelanggan kami membalas Isnin hingga Sabtu, 9 pagi–6 petang. Tekan butang Hubungi staf dan mereka akan menghubungi anda."
+    }
+  },
+  "guides": {
+    "order": {
+      "en": {
+        "title": "Here's how to order:",
+        "steps": [
+          "Tap Add to cart (or Buy now) on the item you like.",
+          "Choose the colour, size and quantity. Use Size guide if you're unsure of your size.",
+          "Open Cart (top right) to check your items. You can change the colour, size or quantity there.",
+          "Tap Checkout and enter your name, phone number and delivery address.",
+          "Choose cash on delivery, online banking (FPX) or e-wallet, then tap Pay.",
+          "You'll see your order ID on the confirmation page, and the order appears in My Orders."
+        ]
+      },
+      "ms": {
+        "title": "Cara membuat pesanan:",
+        "steps": [
+          "Tekan Masukkan ke troli (atau Beli sekarang) pada barang pilihan anda.",
+          "Pilih warna, saiz dan kuantiti. Guna Panduan saiz jika tidak pasti saiz anda.",
+          "Buka Troli (atas kanan) untuk semak barang. Anda boleh tukar warna, saiz atau kuantiti di situ.",
+          "Tekan Checkout dan isi nama, nombor telefon dan alamat penghantaran.",
+          "Pilih bayar semasa terima (COD), perbankan dalam talian (FPX) atau e-dompet, kemudian tekan Bayar.",
+          "ID pesanan dipaparkan di halaman pengesahan dan pesanan muncul di Pesanan Saya."
+        ]
+      }
+    },
+    "cart": {
+      "en": {
+        "title": "To change your cart:",
+        "steps": [
+          "Tap Cart at the top right.",
+          "Use the Colour and Size menus on an item to change them.",
+          "Use − and + to change the quantity, or Remove to delete the item.",
+          "The total and shipping update straight away. Tap Checkout when you're ready."
+        ]
+      },
+      "ms": {
+        "title": "Untuk menukar troli:",
+        "steps": [
+          "Tekan Troli di atas kanan.",
+          "Guna menu Warna dan Saiz pada barang untuk menukarnya.",
+          "Guna − dan + untuk tukar kuantiti, atau Buang untuk membuang barang.",
+          "Jumlah dan caj penghantaran dikemas kini serta-merta. Tekan Checkout bila sudah sedia."
+        ]
+      }
+    },
+    "pay": {
+      "en": {
+        "title": "To pay for an order:",
+        "steps": [
+          "Open My Orders and find the order marked Pending payment.",
+          "Tap Choose how to pay.",
+          "Pick cash on delivery (orders up to RM500), online banking (FPX) or e-wallet.",
+          "Tap Pay. The order changes to Paid (or Confirmed · COD) and you'll see a confirmation."
+        ]
+      },
+      "ms": {
+        "title": "Cara membayar pesanan:",
+        "steps": [
+          "Buka Pesanan Saya dan cari pesanan bertanda Menunggu bayaran.",
+          "Tekan Pilih cara bayaran.",
+          "Pilih bayar semasa terima (pesanan sehingga RM500), perbankan dalam talian (FPX) atau e-dompet.",
+          "Tekan Bayar. Status bertukar kepada Telah dibayar (atau Disahkan · COD) dan pengesahan dipaparkan."
+        ]
+      }
+    },
+    "cancel_payment": {
+      "en": {
+        "title": "To cancel a payment:",
+        "steps": [
+          "Open the order's payment page (My Orders → Choose how to pay).",
+          "Tap Cancel payment.",
+          "The order stays as Pending payment, so you can tap Retry payment later or cancel the order."
+        ]
+      },
+      "ms": {
+        "title": "Cara membatalkan bayaran:",
+        "steps": [
+          "Buka halaman bayaran pesanan (Pesanan Saya → Pilih cara bayaran).",
+          "Tekan Batalkan bayaran.",
+          "Pesanan kekal Menunggu bayaran, jadi anda boleh tekan Cuba bayar semula kemudian atau batalkan pesanan."
+        ]
+      }
+    },
+    "cancel_order": {
+      "en": {
+        "title": "To cancel an order:",
+        "steps": [
+          "Open My Orders and tap View details on the order.",
+          "Tap Cancel order and confirm.",
+          "This is only possible before the order ships. Paid orders are refunded within 7 working days.",
+          "If it has already shipped, you can return it within 14 days after it arrives."
+        ]
+      },
+      "ms": {
+        "title": "Cara membatalkan pesanan:",
+        "steps": [
+          "Buka Pesanan Saya dan tekan Lihat butiran pada pesanan itu.",
+          "Tekan Batalkan pesanan dan sahkan.",
+          "Ini hanya boleh dibuat sebelum pesanan dihantar. Pesanan yang telah dibayar akan dibayar balik dalam 7 hari bekerja.",
+          "Jika sudah dihantar, anda boleh memulangkannya dalam 14 hari selepas diterima."
+        ]
+      }
+    },
+    "return": {
+      "en": {
+        "title": "To return or exchange an item:",
+        "steps": [
+          "Make sure it's within 14 days of delivery, unworn, unwashed and with its tags.",
+          "Tap Contact staff in this chat and include your order ID and the reason (photos help for faulty items).",
+          "Our team replies with the return address and, for exchanges, confirms the new size.",
+          "After we receive and check the item, your refund goes to the original payment method within 7 working days."
+        ]
+      },
+      "ms": {
+        "title": "Cara memulangkan atau menukar barang:",
+        "steps": [
+          "Pastikan dalam tempoh 14 hari selepas diterima, belum dipakai, belum dibasuh dan masih bertag.",
+          "Tekan Hubungi staf dalam chat ini dan sertakan ID pesanan serta sebabnya (gambar membantu untuk barang rosak).",
+          "Pasukan kami akan membalas dengan alamat pemulangan dan, untuk pertukaran, mengesahkan saiz baharu.",
+          "Selepas kami menerima dan memeriksa barang, bayaran balik dibuat ke kaedah bayaran asal dalam 7 hari bekerja."
+        ]
+      }
+    },
+    "track": {
+      "en": {
+        "title": "To track your order:",
+        "steps": [
+          "Open My Orders to see each order's status.",
+          "Tap View details for the order journey, parcel code and estimated delivery.",
+          "Or type your order ID (RJ-…) here and I'll check it for you."
+        ]
+      },
+      "ms": {
+        "title": "Cara menjejak pesanan:",
+        "steps": [
+          "Buka Pesanan Saya untuk melihat status setiap pesanan.",
+          "Tekan Lihat butiran untuk perjalanan pesanan, kod bungkusan dan anggaran sampai.",
+          "Atau taip ID pesanan anda (RJ-…) di sini dan saya akan semak."
+        ]
+      }
+    }
+  }
+}

@@ -9,76 +9,143 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/shop.css">
 </head>
 <body class="role-gate">
   <section class="login-screen" id="login-screen" aria-label="Choose how to enter Rojak Wardrobe">
     <div class="login-card">
       <div class="login-brand">ROJAK <em>WARDROBE</em></div>
-      <div class="kicker">WELCOME TO ROJAK WARDROBE</div>
-      <h1>How would you<br><i>like to enter?</i></h1>
-      <p class="login-intro">A little help with your shopping, whichever way you choose.</p>
+      <div class="kicker" data-i18n="login_kicker">WELCOME TO ROJAK WARDROBE</div>
+      <h1 data-i18n-html="login_title">How would you<br><i>like to enter?</i></h1>
+      <p class="login-intro" data-i18n="login_intro">A little help with your shopping, whichever way you choose.</p>
       <div class="login-choices">
         <button class="login-choice" id="guest-entry" type="button">
           <span class="login-icon" aria-hidden="true">♙</span>
-          <strong>Continue as Guest</strong>
-          <small>Browse the collection and chat with us</small>
+          <strong data-i18n="login_guest">Continue as Guest</strong>
+          <small data-i18n="login_guest_sub">Browse the collection and chat with us</small>
           <span class="login-arrow">↗</span>
         </button>
         <button class="login-choice" id="admin-entry" type="button">
           <span class="login-icon" aria-hidden="true">✦</span>
           <strong>Admin</strong>
-          <small>Enter the learning dashboard</small>
+          <small data-i18n="login_admin_sub">Enter the learning dashboard</small>
           <span class="login-arrow">↗</span>
         </button>
       </div>
       <form class="admin-entry-form" id="admin-entry-form" hidden>
-        <label for="admin-entry-text">Admin access</label>
+        <label for="admin-entry-text" data-i18n="admin_access">Admin access</label>
         <div class="admin-entry-field">
-          <input id="admin-entry-text" type="password" placeholder="Enter password" autocomplete="current-password" required>
-          <button type="submit" aria-label="Continue to admin">Continue</button>
+          <input id="admin-entry-text" type="password" placeholder="Enter password" data-i18n-placeholder="enter_password" autocomplete="current-password" required>
+          <button type="submit" aria-label="Continue to admin" data-i18n="continue">Continue</button>
         </div>
         <p id="admin-entry-error" class="login-error" role="alert" hidden></p>
       </form>
-      <div class="login-foot">Modern Malaysian style · English, BM or Rojak</div>
+      <div class="login-foot" data-i18n="login_foot">Modern Malaysian style · English, BM or Rojak</div>
     </div>
   </section>
 
-  <div class="announcement">Modern Malaysian style · Ask us in English, BM or Rojak</div>
+  <div class="announcement" data-i18n="announcement">Free shipping on orders RM150 and above · Ask us in English, BM or Rojak</div>
   <header class="site-header">
     <button class="brand" data-page="home" aria-label="Rojak Wardrobe home"><img class="brand-logo" src="/assets/logo.png" alt="" onerror="this.style.display='none'"> ROJAK <em>WARDROBE</em></button>
-    <nav aria-label="Main navigation"><button data-page="home" class="nav-active">Shop</button><button data-page="orders">My Orders</button><button data-page="story">Our Story</button></nav>
-    <div class="header-actions"><span class="account">◉ <span>Guest</span></span><button class="return-login" id="return-login" type="button">Back to login</button><button class="support-link" id="header-support">Chat with us <span aria-hidden="true">↗</span></button></div>
+    <nav aria-label="Main navigation"><button data-page="home" class="nav-active" data-i18n="nav_shop">Shop</button><button data-page="orders" data-i18n="nav_orders">My Orders</button><button data-page="story" data-i18n="nav_story">Our Story</button></nav>
+    <div class="header-actions">
+      <button class="cart-button" id="cart-button" type="button" data-page="cart"><span aria-hidden="true">👜</span> <span data-i18n="cart">Cart</span> <b id="cart-count" class="cart-count">0</b></button>
+      <button class="support-link" id="header-support"><span data-i18n="chat_with_us">Chat with us</span> <span aria-hidden="true">↗</span></button>
+      <button class="return-login" id="return-login" type="button"><span aria-hidden="true">⎋</span> <span data-i18n="back_login">Back to login</span></button>
+      <div class="settings-wrap">
+        <button class="icon-button" id="settings-button" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="settings-panel"><span aria-hidden="true">⚙</span> <span data-i18n="settings">Settings</span></button>
+        <div class="settings-panel" id="settings-panel" role="dialog" aria-labelledby="settings-title" hidden>
+          <strong id="settings-title" data-i18n="site_language">Website language</strong>
+          <label class="radio-row"><input type="radio" name="ui-lang" value="en"> English</label>
+          <label class="radio-row"><input type="radio" name="ui-lang" value="ms"> Bahasa Melayu</label>
+          <p data-i18n="settings_note">Our assistant replies in the language you type in: English, Malay or a mix.</p>
+        </div>
+      </div>
+    </div>
   </header>
 
   <main>
     <section id="home-page" class="page active">
-      <div class="hero"><div class="hero-copy"><div class="kicker">THE MODERN HERITAGE EDIT</div><h1>Tradition that<br><i>feels like you.</i></h1><p>Modern Baju Kurung and kurta styles for every gathering. Browse our women's collection, then ask us about fabric, colour and finish.</p><button class="hero-button" id="hero-shop">Explore the collection</button><div class="hero-foot">Curated for everyday confidence <span>✦</span> Inspired by Malaysian style</div></div><div class="hero-art"><div class="hero-circle"></div><div class="garment hero-garment" id="hero-garment"></div><div class="hero-stamp">THE<br>ROJAK<br>EDIT <span>✳</span></div></div></div>
-      <div class="value-strip"><div><b>01</b><strong>Real review insights</strong><span>See what shoppers actually said</span></div><div><b>02</b><strong>Ask your way</strong><span>English, BM or both together</span></div><div><b>03</b><strong>Here to help</strong><span>Chat about products or orders</span></div></div>
-      <section class="collection" id="collection"><div class="section-heading"><div><div class="kicker">DISCOVER THE COLLECTION</div><h2>Made for the moment.</h2></div><p>Explore easygoing styles and ask us about fit, fabric, colour or finish.</p></div><div class="product-grid" id="product-grid"></div></section>
-      <section class="question-band"><div><span class="kicker">NEED A SECOND OPINION?</span><h2>Ask about the details.</h2><p>“Saiz dia accurate ke?” or “Is the kain panas?” Our assistant checks the customer reviews and shows the evidence.</p></div><button id="band-support">Open customer support</button></section>
+      <div class="hero"><div class="hero-copy"><div class="kicker" data-i18n="hero_kicker">THE MODERN HERITAGE EDIT</div><h1 data-i18n-html="hero_title">Tradition that<br><i>feels like you.</i></h1><p data-i18n="hero_text">Modern Baju Kurung and kurta styles for every gathering. Browse our women's collection, then ask us about fabric, colour and finish.</p><button class="hero-button" id="hero-shop" data-i18n="hero_button">Explore the collection</button><div class="hero-foot"><span data-i18n="hero_foot_1">Curated for everyday confidence</span> <span>✦</span> <span data-i18n="hero_foot_2">Inspired by Malaysian style</span></div></div><div class="hero-art"><div class="hero-circle"></div><div class="garment hero-garment" id="hero-garment"></div><div class="hero-stamp">THE<br>ROJAK<br>EDIT <span>✳</span></div></div></div>
+      <div class="value-strip"><div><b>01</b><strong data-i18n="value1">Real review insights</strong><span data-i18n="value1_sub">See what shoppers actually said</span></div><div><b>02</b><strong data-i18n="value2">Ask your way</strong><span data-i18n="value2_sub">English, BM or both together</span></div><div><b>03</b><strong data-i18n="value3">Here to help</strong><span data-i18n="value3_sub">Chat about products, your cart or orders</span></div></div>
+      <section class="collection" id="collection"><div class="section-heading"><div><div class="kicker" data-i18n="collection_kicker">DISCOVER THE COLLECTION</div><h2 data-i18n="collection_title">Made for the moment.</h2></div><p data-i18n="collection_text">Pick your colour and size, add to cart, or ask us about fit, fabric and finish.</p></div><div class="product-grid" id="product-grid"></div></section>
+      <section class="question-band"><div><span class="kicker" data-i18n="band_kicker">NEED A SECOND OPINION?</span><h2 data-i18n="band_title">Ask about the details.</h2><p data-i18n="band_text">“Saiz dia accurate ke?” or “Is the kain panas?” Our assistant checks our shop information and customer reviews, and shows you the evidence.</p></div><button id="band-support" data-i18n="band_button">Open customer support</button></section>
     </section>
 
-    <section id="orders-page" class="page inner-page"><div class="inner-top"><div><div class="kicker">YOUR ACCOUNT</div><h1>My Orders</h1><p>Track your purchases and get help whenever you need it.</p></div><button class="text-back" data-page="home">Back to shop</button></div><div class="orders-list" id="orders-list"></div></section>
-    <section id="order-page" class="page inner-page"><div class="inner-top"><div><div class="kicker">ORDER DETAILS</div><h1 id="order-title">Your order</h1><p>Review your simulated purchase and ask us about it.</p></div><button class="text-back" data-page="orders">Back to orders</button></div><div id="order-detail"></div></section>
-    <section id="story-page" class="page inner-page"><div class="inner-top"><div><div class="kicker">OUR STORY</div><h1>Style, with context.</h1></div><button class="text-back" data-page="home">Back to shop</button></div><div class="story-card"><h2>A shop built around honest answers.</h2><p>Rojak Wardrobe brings Baju Kurung and women's kurta styles together with helpful customer conversations. Ask our assistant about fabric, colour, quality or delivery; it will show the customer reviews behind its answer.</p><p>We believe shopping should feel simple, welcoming and natural—whether you ask in English, Bahasa Melayu or a little of both.</p><button class="primary" id="story-support">Talk to our assistant</button></div></section>
+    <section id="cart-page" class="page inner-page"><div class="inner-top"><div><div class="kicker" data-i18n="cart_kicker">YOUR BAG</div><h1 data-i18n="cart_title">Shopping cart</h1><p data-i18n="cart_sub">Change colour, size or quantity before you check out.</p></div><button class="text-back" data-page="home" data-i18n="continue_shopping">Continue shopping</button></div><div class="cart-layout"><div id="cart-lines" class="cart-lines"></div><aside class="summary-card" id="cart-summary"></aside></div></section>
+
+    <section id="checkout-page" class="page inner-page"><div class="inner-top"><div><div class="kicker" data-i18n="checkout_kicker">CHECKOUT</div><h1 data-i18n="checkout_title">Delivery details</h1><p data-i18n="checkout_sub">Fields marked * are required.</p></div><button class="text-back" data-page="cart" data-i18n="back_to_cart">Back to cart</button></div>
+      <div class="cart-layout">
+        <form id="checkout-form" class="form-card" novalidate>
+          <div class="form-error" id="checkout-error" role="alert" hidden></div>
+          <div class="field"><label for="co-name"><span data-i18n="f_name">Full name</span> *</label><input id="co-name" name="name" autocomplete="name" required><small class="field-error" data-for="name"></small></div>
+          <div class="field-row">
+            <div class="field"><label for="co-phone"><span data-i18n="f_phone">Phone number</span> *</label><input id="co-phone" name="phone" inputmode="tel" autocomplete="tel" placeholder="012-345 6789" required><small class="field-error" data-for="phone"></small></div>
+            <div class="field"><label for="co-email"><span data-i18n="f_email">Email</span> <span class="optional" data-i18n="optional">(optional)</span></label><input id="co-email" name="email" type="email" autocomplete="email"><small class="field-error" data-for="email"></small></div>
+          </div>
+          <div class="field"><label for="co-address"><span data-i18n="f_address">Street address</span> *</label><input id="co-address" name="address" autocomplete="street-address" required><small class="field-error" data-for="address"></small></div>
+          <div class="field-row three">
+            <div class="field"><label for="co-postcode"><span data-i18n="f_postcode">Postcode</span> *</label><input id="co-postcode" name="postcode" inputmode="numeric" maxlength="5" autocomplete="postal-code" required><small class="field-error" data-for="postcode"></small></div>
+            <div class="field"><label for="co-city"><span data-i18n="f_city">City</span> *</label><input id="co-city" name="city" autocomplete="address-level2" required><small class="field-error" data-for="city"></small></div>
+            <div class="field"><label for="co-state"><span data-i18n="f_state">State</span> *</label><select id="co-state" name="state" required></select><small class="field-error" data-for="state"></small></div>
+          </div>
+          <button class="primary wide" type="submit" id="place-order" data-i18n="place_order">Place order</button>
+        </form>
+        <aside class="summary-card" id="checkout-summary"></aside>
+      </div>
+    </section>
+
+    <section id="payment-page" class="page inner-page"><div class="inner-top"><div><div class="kicker" data-i18n="payment_kicker">PAYMENT</div><h1 data-i18n="payment_title">Choose how to pay</h1><p id="payment-sub"></p></div><button class="text-back" data-page="orders" data-i18n="my_orders">My orders</button></div><div class="cart-layout"><div id="payment-panel" class="form-card"></div><aside class="summary-card" id="payment-summary"></aside></div></section>
+
+    <section id="confirmation-page" class="page inner-page"><div id="confirmation-panel" class="confirmation-card"></div></section>
+
+    <section id="orders-page" class="page inner-page"><div class="inner-top"><div><div class="kicker" data-i18n="account_kicker">YOUR ACCOUNT</div><h1 data-i18n="nav_orders">My Orders</h1><p data-i18n="orders_sub">Track your purchases, pay, or cancel before shipping.</p></div><button class="text-back" data-page="home" data-i18n="back_to_shop">Back to shop</button></div><div class="orders-list" id="orders-list"></div></section>
+    <section id="order-page" class="page inner-page"><div class="inner-top"><div><div class="kicker" data-i18n="order_kicker">ORDER DETAILS</div><h1 id="order-title">Your order</h1><p data-i18n="order_sub">Everything about this order in one place.</p></div><button class="text-back" data-page="orders" data-i18n="back_to_orders">Back to orders</button></div><div id="order-detail"></div></section>
+    <section id="story-page" class="page inner-page"><div class="inner-top"><div><div class="kicker" data-i18n="story_kicker">OUR STORY</div><h1 data-i18n="story_title">Style, with context.</h1></div><button class="text-back" data-page="home" data-i18n="back_to_shop">Back to shop</button></div><div class="story-card"><h2 data-i18n="story_h2">A shop built around honest answers.</h2><p data-i18n="story_p1">Rojak Wardrobe brings Baju Kurung and women's kurta styles together with helpful customer conversations. Ask our assistant about fabric, colour, quality or delivery; it shows the shop information and customer reviews behind its answer.</p><p data-i18n="story_p2">We believe shopping should feel simple, welcoming and natural, whether you ask in English, Bahasa Melayu or a little of both.</p><button class="primary" id="story-support" data-i18n="story_button">Talk to our assistant</button></div></section>
   </main>
 
-  <footer><div class="footer-brand">ROJAK <em>WARDROBE</em></div><p>Modern Malaysian style. Honest review-backed answers.</p><span>Made for your moments</span></footer>
+  <footer><div class="footer-brand">ROJAK <em>WARDROBE</em></div><p data-i18n="footer_text">Modern Malaysian style. Honest, evidence-backed answers.</p><span data-i18n="footer_tag">Made for your moments</span></footer>
 
-  <button class="floating-chat" id="floating-chat" aria-label="Open customer support">💬 <span>Need help?</span></button>
+  <dialog id="product-dialog" class="product-dialog" aria-labelledby="pd-name">
+    <button type="button" class="dialog-close" id="pd-close" aria-label="Close">×</button>
+    <div class="pd-layout">
+      <div class="pd-image" id="pd-image"></div>
+      <div class="pd-body">
+        <div class="kicker" id="pd-tag"></div>
+        <h2 id="pd-name"></h2>
+        <strong class="pd-price" id="pd-price"></strong>
+        <div class="pd-group"><div class="pd-label"><span><span data-i18n="colour">Colour</span> · <b id="pd-colour-name"></b></span></div><div class="colour-options" id="pd-colours" role="radiogroup"></div><small class="photo-note" id="pd-photo-note"></small></div>
+        <div class="pd-group"><div class="pd-label"><span data-i18n="size">Size</span> <button type="button" class="link-button" id="pd-guide-toggle" data-i18n="size_guide">Size guide</button></div><div class="size-options" id="pd-sizes" role="radiogroup"></div><div id="pd-guide" class="pd-guide" hidden></div></div>
+        <div class="pd-group"><div class="pd-label" data-i18n="qty">Qty</div><div class="qty-stepper"><button type="button" id="pd-minus" aria-label="−">−</button><span class="qty-value" id="pd-qty">1</span><button type="button" id="pd-plus" aria-label="+">+</button></div></div>
+        <p class="pd-error" id="pd-error" role="alert"></p>
+        <div class="pd-actions"><button type="button" class="primary" id="pd-add" data-i18n="add_to_cart">Add to cart</button><button type="button" class="secondary" id="pd-buy" data-i18n="buy_now">Buy now</button></div>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="confirm-dialog" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="dialog-actions"><button value="cancel" class="secondary" id="confirm-no"></button><button value="ok" class="danger" id="confirm-yes"></button></div>
+    </form>
+  </dialog>
+
+  <button class="floating-chat" id="floating-chat" aria-label="Open customer support">💬 <span data-i18n="need_help">Need help?</span></button>
   <section class="chat-panel" id="chat-panel" aria-label="Customer support chat" aria-hidden="true">
-    <div class="chat-head"><button id="chat-back" class="chat-back" aria-label="Close chat">‹</button><div class="chat-avatar">✳</div><div class="chat-identity"><strong>Rojak Assistant</strong><span><i></i> Here to help you</span></div><button id="chat-close" class="chat-close" aria-label="Close chat">×</button></div>
+    <div class="chat-head"><button id="chat-back" class="chat-back" aria-label="Close chat">‹</button><div class="chat-avatar">✳</div><div class="chat-identity"><strong>Rojak Assistant</strong><span><i></i> <span data-i18n="here_to_help">Here to help you</span></span></div><button id="chat-close" class="chat-close" aria-label="Close chat">×</button></div>
     <div class="chat-messages" id="chat-messages" role="log" aria-live="polite"></div>
     <div class="chat-attachment" id="chat-attachment" hidden></div>
     <div class="voice-preview" id="voice-preview" hidden>
-      <div class="voice-top"><div class="voice-indicator"><div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><div><strong id="voice-status" role="status">Listening…</strong><span class="voice-hint">English · BM · Rojak detected automatically</span></div></div><button id="voice-discard" type="button" aria-label="Discard voice recording">×</button></div>
+      <div class="voice-top"><div class="voice-indicator"><div class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><div><strong id="voice-status" role="status">Listening…</strong><span class="voice-hint" data-i18n="voice_hint">English · BM · Rojak detected automatically</span></div></div><button id="voice-discard" type="button" aria-label="Discard voice recording">×</button></div>
       <p id="voice-transcript" aria-live="polite">Speak now. Your words will appear here.</p>
       <audio id="voice-playback" controls hidden aria-label="Play back your recorded voice"></audio>
     </div>
-    <div class="chat-tools"><button id="voice-button" title="Speak a question" aria-label="Speak a question">🎙</button><input id="chat-input" type="text" maxlength="1000" placeholder="Ask in English, BM or Rojak…" aria-label="Your message"><button id="send-button" aria-label="Send message">Send</button></div>
-    <div class="chat-disclaimer">Product answers are based on customer reviews.</div>
+    <div class="chat-tools"><button id="voice-button" title="Speak a question" aria-label="Speak a question">🎙</button><input id="chat-input" type="text" maxlength="1000" placeholder="Ask in English, BM or Rojak…" data-i18n-placeholder="chat_placeholder" aria-label="Your message"><button id="send-button" aria-label="Send message" data-i18n="send">Send</button></div>
+    <div class="chat-disclaimer" data-i18n="chat_disclaimer">Answers use our shop information and customer reviews.</div>
   </section>
   <div id="toast" class="toast" role="status"></div>
+  <script src="/chat_store.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

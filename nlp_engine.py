@@ -1,3 +1,4 @@
+"""Review loading and cleaning, TF-IDF review retrieval, sentiment analysis, guided LDA themes and the language profile."""
 import re, html
 from collections import Counter
 import numpy as np
@@ -50,7 +51,11 @@ BM_LANGUAGE_MARKERS = {
     "mana", "kenapa", "apa", "bila", "ni", "tu", "lah", "je", "sangat",
     "cantik", "selesa", "kain", "baju", "saiz", "warna", "jahitan",
     "penghantaran", "panas", "muat", "ngam", "lawa", "sampai", "lambat",
-    "bagus", "tebal", "lembut", "anak", "beli", "barang", "cepat", "takde", "takda", "korang", "cam", "gitu", "sikit", "kan", "dgn"
+    "bagus", "tebal", "lembut", "anak", "beli", "barang", "cepat", "takde", "takda", "korang", "cam", "gitu", "sikit", "kan", "dgn",
+    "nak", "ke", "tukar", "buang", "tambah", "bayar", "bayaran", "pesanan", "harga", "jumlah", "ada", "kat", "dekat",
+    "tolong", "batal", "batalkan", "mahu", "pilih", "lepas", "dah", "belum", "lagi", "hantar", "masukkan", "tengok",
+    "semak", "sesuai", "cadangkan", "pakai", "baju", "kurung", "majlis", "kenduri", "kerja", "bawah", "berapa", "biru",
+    "hijau", "merah", "hitam", "ya", "pulangkan", "pulang", "maksud", "terima", "kasih", "sampai", "lambat", "rosak"
 }
 EN_LANGUAGE_MARKERS = {
     "the", "is", "are", "was", "were", "and", "for", "with", "this", "that",
@@ -59,7 +64,11 @@ EN_LANGUAGE_MARKERS = {
     "stitching", "delivery", "comfortable", "comfort", "good", "bad", "same",
     "picture", "order", "please", "i", "you", "it", "very", "not", "have",
     "material", "soft", "fast", "shipping", "seller", "review", "nice",
-    "quality", "fit", "small", "large", "arrived", "received", "comfy", "hot", "neat", "loose", "tight", "breathable", "itchy", "slow", "arrive", "parcel", "stitch", "attractive", "shade"
+    "quality", "fit", "small", "large", "arrived", "received", "comfy", "hot", "neat", "loose", "tight", "breathable", "itchy", "slow", "arrive", "parcel", "stitch", "attractive", "shade",
+    "add", "cart", "pay", "later", "cancel", "payment", "checkout", "change", "remove", "want", "need", "to", "in", "of",
+    "on", "me", "much", "which", "come", "about", "one", "there", "any", "suggest", "recommend", "wear", "price",
+    "help", "staff", "refund", "return", "item", "yes", "no", "thanks", "thank", "hello", "hi", "where", "wedding",
+    "office", "under", "budget", "blue", "red", "green", "black", "missing", "damaged", "wrong", "exchange", "wash"
 }
 
 
@@ -164,7 +173,7 @@ class ReviewAssistant:
                 for key, value in counts.items()
             },
             "method": "Transparent lexical-marker heuristic",
-            "note": "This is an estimated language profile, not ground-truth annotation. Code-switching, short reviews, product labels and borrowed words can affect classification. Review the audit sample below and manually label a larger random sample before reporting the distribution as definitive.",
+            "note": "This is an estimated language profile, not ground-truth annotation. Code-switching, short reviews, product labels and borrowed words can affect classification.",
             "audit_sample": [
                 {"review_id": str(row.review_id), "predicted_language": classify_language(row.review), "review": str(row.review)[:500]}
                 for _, row in self.df.sample(n=min(20, total), random_state=42).iterrows()
@@ -213,18 +222,24 @@ class ReviewAssistant:
         names = vec.get_feature_names_out()
         topic_weights = lda.components_ / lda.components_.sum(axis=1, keepdims=True)
         average_weight = topic_weights.mean(axis=0)
-        assigned = np.argmax(document_topics, axis=1)
+        # A review belongs to every theme that holds at least 30% of its topic mix,
+        # so one review can be counted under more than one theme.
+        membership_threshold = 0.30
         results = []
         for i, topic in enumerate(topic_weights):
             distinctiveness = topic * np.power(topic / (average_weight + 1e-12), 0.7)
             keywords = [str(names[j]) for j in distinctiveness.argsort()[-8:][::-1]]
-            indices = np.where(assigned == i)[0]
+            indices = np.where(document_topics[:, i] >= membership_threshold)[0]
             ranked = sorted(indices, key=lambda j: document_topics[j, i], reverse=True)
-            examples = [str(self.df.iloc[j].review).strip()[:180] for j in ranked[:3]]
+            examples = [{"review_id": str(self.df.iloc[j].review_id), "weight": round(float(document_topics[j, i]), 2),
+                         "text": str(self.df.iloc[j].review).strip()[:180]} for j in ranked[:3]]
             results.append({"topic": i + 1, "keywords": keywords,
                             "review_count": int(len(indices)), "examples": examples})
-        return {"topics": results, "document_count": int(X.shape[0]),
-                "note": "LDA uses original review words, filters common shop terms and displays distinctive terms and representative reviews. Topics still require human interpretation; there is no ground-truth topic accuracy score."}
+        multi = int(np.sum((document_topics >= membership_threshold).sum(axis=1) > 1))
+        return {"topics": results, "document_count": int(X.shape[0]), "membership_threshold": membership_threshold,
+                "reviews_in_multiple_themes": multi,
+                "method": "Guided LDA: Latent Dirichlet Allocation on original review words, guided by merged bilingual domain synonyms (kain→fabric, jahitan→stitching, saiz→size) and a mixed-language shop stop-word list.",
+                "note": "A review is counted in every theme that makes up at least 30% of its topic mix, so counts can add up to more than the number of reviews. LDA is unsupervised: without ground-truth topic labels there is no accuracy score, and themes need human interpretation."}
 
     def evaluate_sentiment(self):
         """Evaluate text-based sentiment classification against rating-derived proxy labels.

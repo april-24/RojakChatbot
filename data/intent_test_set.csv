@@ -1,0 +1,59 @@
+question,intent
+"hello there",greet
+"assalamualaikum, nak tanya sikit",greet
+"thank you very much",thanks
+"ok tq banyak2",thanks
+"ok that's all, bye",bye
+"jumpa lagi nanti",bye
+"what does the kurta cost",price
+"baju kurung classic tu harga dia berapa",price
+"mahal ke baju modern ni",price
+"is the modern one available in pink",availability
+"kurta ada warna hitam tak",availability
+"which sizes are available for the classic",availability
+"is the material breathable",product_info
+"kain baju modern ni jenis apa",product_info
+"how should i wash this baju",product_info
+"does the classic run small",product_info
+"how many days for delivery to penang",delivery_policy
+"caj penghantaran ke sabah berapa",delivery_policy
+"is shipping free if i buy two",delivery_policy
+"what is your return policy",return_policy
+"kalau saiz tak muat boleh exchange tak",return_policy
+"can i return it after wearing once",return_policy
+"do you have cash on delivery",payment_methods
+"boleh bayar guna ewallet tak",payment_methods
+"can i pay in instalments",payment_methods
+"has my parcel been shipped yet",order_status
+"pesanan saya dah sampai mana",order_status
+"track order RJ-261120-1042",order_status
+"put the classic in my cart",cart_add
+"saya nak beli kurta ni saiz L",cart_add
+"add two of these to my trolley",cart_add
+"how much is everything in my cart",cart_view
+"jumlah troli saya berapa",cart_view
+"show me what i have in the cart",cart_view
+"change the colour of my kurta to black",cart_update
+"tukar kuantiti jadi 3",cart_update
+"remove the classic from my cart",cart_update
+"i'm ready to check out now",checkout
+"nak buat pesanan sekarang",checkout
+"take me to checkout",checkout
+"i'd like to pay for my order now",pay
+"saya nak bayar pesanan",pay
+"pay using fpx please",pay
+"stop my payment",cancel_payment
+"batalkan bayaran saya",cancel_payment
+"don't want to pay now, cancel the payment",cancel_payment
+"please cancel order RJ-241102-2078",cancel_order
+"saya nak batalkan pesanan saya",cancel_order
+"i no longer want my order, cancel it",cancel_order
+"my parcel arrived but one item is missing",complaint
+"barang yang sampai rosak",complaint
+"you sent me the wrong colour",complaint
+"can i talk to a staff member",contact_staff
+"nak hubungi customer service",contact_staff
+"i need a person to help me",contact_staff
+"what would you suggest for a wedding",recommend
+"cadangkan baju untuk pergi kerja",recommend
+"help me pick something under rm80",recommend

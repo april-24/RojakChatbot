@@ -1,6 +1,6 @@
-# RojakChatbot HTML application
+# RojakChatbot web application
 
-Run from the repository root with Python 3.11:
+Run from the project folder with Python 3.11:
 
 ```bash
 source venv311/bin/activate
@@ -8,25 +8,16 @@ python3 -m pip install -r requirements.txt
 python3 web_app.py
 ```
 
-Open `http://127.0.0.1:8765`. The admin dashboard is at `/admin`.
-The terminal prints the password for that run. You can set `ROJAK_ADMIN_PASSWORD` before startup to choose one. Guest and Admin pages both have a route back to the login screen.
+Open `http://127.0.0.1:8765`. The admin dashboard is at `/admin`; the password is `admin12345` (or set `ROJAK_ADMIN_PASSWORD`).
 
-## Active application
+## Pages
 
-- `web/index.html`, `web/styles.css` and `web/app.js` provide the storefront and chat UI.
-- `web_app.py` serves the site and exposes the chat, feedback and speech transcription endpoints.
-- `learning.py` provides Rojak normalization, aspect classification, approved vocabulary learning and classifier evaluation.
-- `nlp_engine.py` provides TF-IDF review retrieval, sentiment analysis and LDA topic analysis.
-- `rojak_ner.py` provides domain entity extraction through spaCy NER and EntityRuler patterns.
-- Catalogue colour choices come from `web_app.py` and are separate from review evidence. Likely typos are confirmed before answering; helpfulness feedback appears after answers.
+- **Storefront** (`web/index.html`, `web/app.js`, `web/shop.css`): product cards with Add to cart / Buy now buttons and a pop-up for colour, size and quantity, cart, checkout, payment, order confirmation, My Orders, a Settings menu for English / Bahasa Melayu, and the chat panel. The chat answers questions and links to these pages for buying, paying and cancelling.
+- **Chat storage** (`web/chat_store.js`): saves the conversation under `rojak-chat-v1` in this browser and resets other tabs when it is cleared.
+- **Dashboard** (`web/admin.html`, `web/admin.js`, `web/admin.css`): system overview, classifier and retrieval evaluation, learning loop and approvals, sentiment, LDA, live customer-emotion detector, NER, dataset profile, and clearing this browser's chat history.
 
 ## Voice input
 
-The browser records audio with MediaRecorder. The server decodes it with PyAV, resamples it to 16 kHz mono and sends it to `mesolitica/malaysian-whisper-base` through Hugging Face Transformers. Language is not forced. The transcript is placed in the message box for review/editing; the user must press Send.
+The browser records audio with MediaRecorder. The server decodes it with PyAV, resamples it to 16 kHz mono and sends it to `mesolitica/malaysian-whisper-base`. Language is not forced. The transcript is placed in the message box so the customer can correct it before pressing Send. Measure accuracy with word error rate on recordings with hand-corrected transcripts.
 
-The first transcription downloads the model from Hugging Face. A working internet connection is required for the initial download. Code-switched English/BM/Rojak accuracy must be measured using manually corrected reference transcripts; do not assume perfect transcription.
-The mic panel shows sound-responsive bars while recording, an animated processing state while Whisper works, and the editable transcript once ready.
-
-## Data and simulation limits
-
-The 450-review dataset describes a Baju Melayu collection and is not tagged to each simulated storefront product. Product cards, prices and the two order records are classroom demo data. The chatbot must not present review evidence as verified product-specific specifications, seller policy, refunds or real-world tracking information.
+See `README.md` for the full flow, the NLP pipeline and the dashboard.
