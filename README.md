@@ -23,6 +23,8 @@ python3 web_app.py
 
 Open `http://127.0.0.1:8765` and choose **Guest** or **Admin**. The admin password is `admin12345`; set `ROJAK_ADMIN_PASSWORD` before starting the server to use a different one. The first voice transcription downloads the Malaysian Whisper model from Hugging Face (internet needed once). To load the trained spaCy NER model, run `python train_ner.py` once and restart the server.
 
+For public hosting, follow [DEPLOY_RAILWAY.md](DEPLOY_RAILWAY.md). A hosted service requires a unique `ROJAK_ADMIN_PASSWORD` and uses a persistent volume for its SQLite databases.
+
 Carts, orders, payments, staff messages and chat memory are stored in `data/shop.db`; feedback, approved vocabulary and evaluation runs in `data/learning.db`. Both are created automatically and survive refreshes and restarts. Delete them to start over.
 
 ## Try the full flow
