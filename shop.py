@@ -8,7 +8,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import json
-import os
 import random
 import re
 import sqlite3
@@ -16,7 +15,7 @@ from contextlib import contextmanager
 import threading
 
 ROOT = Path(__file__).resolve().parent
-DB_PATH = Path(os.environ.get("ROJAK_DATA_DIR", ROOT / "data")) / "shop.db"
+DB_PATH = ROOT / "data" / "shop.db"
 FACTS_PATH = ROOT / "data" / "shop_facts.json"
 _LOCK = threading.RLock()
 

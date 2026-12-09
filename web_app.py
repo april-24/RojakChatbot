@@ -37,7 +37,6 @@ DEFAULT_ADMIN_PASSWORD = "admin12345"
 ADMIN_PASSWORD_FROM_ENV = bool(os.environ.get("ROJAK_ADMIN_PASSWORD"))
 ADMIN_PASSWORD = os.environ.get("ROJAK_ADMIN_PASSWORD") or DEFAULT_ADMIN_PASSWORD
 ADMIN_TOKEN = secrets.token_urlsafe(32)
-HOSTED = bool(os.environ.get("PORT"))
 
 PRODUCTS = shop.PRODUCTS
 ORDERS = shop.ORDERS  # orders that already exist for every visitor
@@ -682,8 +681,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
         new = secrets.token_urlsafe(18)
-        secure = "; Secure" if HOSTED else ""
-        return new, f"rojak_customer={new}; SameSite=Lax; Path=/; Max-Age=31536000{secure}"
+        return new, f"rojak_customer={new}; SameSite=Lax; Path=/; Max-Age=31536000"
 
     def _json(self, status, payload, headers=None):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -801,11 +799,11 @@ class Handler(BaseHTTPRequestHandler):
             if not hmac.compare_digest(password, ADMIN_PASSWORD):
                 return self._json(401, {"error": "Incorrect admin password"})
             return self._json(200, {"ok": True}, {
-                "Set-Cookie": f"rojak_admin={ADMIN_TOKEN}; HttpOnly; SameSite=Strict; Path=/" + ("; Secure" if HOSTED else "")
+                "Set-Cookie": f"rojak_admin={ADMIN_TOKEN}; HttpOnly; SameSite=Strict; Path=/"
             })
         if self.path == "/api/admin/logout":
             return self._json(200, {"ok": True}, {
-                "Set-Cookie": "rojak_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0" + ("; Secure" if HOSTED else "")
+                "Set-Cookie": "rojak_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
             })
         if self.path.startswith("/api/admin/") and not self._admin_authorized():
             return self._json(401, {"error": "Admin sign-in required"})
@@ -913,12 +911,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    if HOSTED and (not ADMIN_PASSWORD_FROM_ENV or ADMIN_PASSWORD == DEFAULT_ADMIN_PASSWORD):
-        raise RuntimeError("Set ROJAK_ADMIN_PASSWORD to a unique password before hosting publicly")
-    host = "0.0.0.0" if HOSTED else "127.0.0.1"
-    port = int(os.environ.get("PORT", "8765"))
-    server = ThreadingHTTPServer((host, port), Handler)
-    print(f"Rojak Wardrobe listening on {host}:{port}", flush=True)
+    server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
+    print("Rojak Wardrobe running at http://127.0.0.1:8765", flush=True)
     if ADMIN_PASSWORD_FROM_ENV:
         print("Admin password: configured through ROJAK_ADMIN_PASSWORD", flush=True)
     else:

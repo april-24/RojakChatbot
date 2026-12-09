@@ -13,7 +13,6 @@ import sqlite3
 from contextlib import contextmanager
 import csv
 import json
-import os
 
 import numpy as np
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -23,7 +22,7 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 from sklearn.model_selection import train_test_split
 
 ROOT = Path(__file__).resolve().parent
-DB_PATH = Path(os.environ.get("ROJAK_DATA_DIR", ROOT / "data")) / "learning.db"
+DB_PATH = ROOT / "data" / "learning.db"
 ASPECTS = ("fit", "fabric", "quality", "colour", "delivery")
 MIN_CONFIDENCE = 0.38
 _ASPECT_MODEL_CACHE = {"signature": None, "model": None}
